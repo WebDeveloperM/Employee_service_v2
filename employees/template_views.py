@@ -295,6 +295,23 @@ class SectionDetailTemplateView(generics.RetrieveUpdateDestroyAPIView):
         }, status=status.HTTP_204_NO_CONTENT)
 
 
+MAX_AGE_FILTER = 150
+
+
+def born_before_cutoff(years, today=None):
+    """Бугун `years` ёшга тўлган ёки ундан катта ходимларнинг туғилган санаси шу санадан кеч эмас.
+
+    29-февралда бугун бўлиб, `years` йил олдин кабиса йили бўлмаса — 28-февраль олинади: 1-мартда туғилган
+    ҳали тўлмаган, 28-февралда туғилган эса тўлган.
+    """
+    today = today or timezone.localdate()
+    year = today.year - min(years, MAX_AGE_FILTER)
+    try:
+        return today.replace(year=year)
+    except ValueError:
+        return today.replace(year=year, day=28)
+
+
 class EmployeeListCreateTemplateView(generics.ListCreateAPIView):
     """Ходимларни бошқариш (веб-саҳифа): фақат администратор ва HR."""
 
@@ -349,6 +366,15 @@ class EmployeeListCreateTemplateView(generics.ListCreateAPIView):
                 local = digits[3:]
                 conditions |= models.Q(phone_1_digits__startswith=local) | models.Q(phone_2_digits__startswith=local)
             queryset = queryset.filter(conditions)
+
+        # Ёши бўйича: «30» — 30 ёшгача (30 ёш ҳам киради), яъни 31 ёшга ҳали тўлмаганлар.
+        # Туғилган санаси киритилмаган ходимларнинг ёши номаълум — улар чиқмайди.
+        max_age = self.request.query_params.get('max_age', '').strip()
+        if max_age:
+            # isdigit() эмас: у «²» ни ҳам рақам дейди-ю, int() йиқилади (500). Узунлик чегараси — жуда узун сон ҳам 500 бермаслиги учун.
+            if not re.fullmatch(r'[0-9]{1,9}', max_age):
+                return queryset.none()   # «abc», «-5», «30.5» — ҳеч кимга мос келмайди (рўйхатни жим тўлиқ қайтармаймиз)
+            queryset = queryset.filter(date_of_birth__gt=born_before_cutoff(int(max_age) + 1))
 
         name = self.request.query_params.get('name', '').strip()
         if name:

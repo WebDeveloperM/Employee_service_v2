@@ -112,4 +112,4 @@ class EmployeeListPhoneFilterPageTests(TestCase):
     def test_phone_is_sent_to_the_api_and_counted_in_the_filter_badge(self):
         self.assertIn("if (phone) params.set('phone', phone);", self.html)
         self.assertIn("document.getElementById('phoneFilter').value.trim() ? 1 : 0", self.html)
-        self.assertIn("['tabelFilter', 'phoneFilter'].forEach", self.html)   # ёзилганда ва Enter да қидиради
+        self.assertIn("['tabelFilter', 'phoneFilter', 'ageFilter'].forEach", self.html)   # ёзилганда ва Enter да қидиради

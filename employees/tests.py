@@ -415,8 +415,10 @@ class EmployeeCredentialSyncTests(TestCase):
 
         self.assertEqual(employee.date_of_birth.isoformat(), '2002-12-30')
         self.assertEqual(employee.date_of_employment.isoformat(), '2024-01-15')
-        self.assertEqual(EmployeeSerializer(employee).data['date_of_birth'], '30.12.2002')
-        self.assertEqual(EmployeeSerializer(employee).data['date_of_employment'], '15.01.2024')
+        # Кириш «КК.ОО.ЙЙЙЙ» бўлса ҳам, API санани EMPLOYEE_DATE_OUTPUT_FORMAT («КК/ОО/ЙЙЙЙ») да қайтаради —
+        # docflow шу форматни кутади (test_timekeeper_api ҳам шуни текширади).
+        self.assertEqual(EmployeeSerializer(employee).data['date_of_birth'], '30/12/2002')
+        self.assertEqual(EmployeeSerializer(employee).data['date_of_employment'], '15/01/2024')
 
     def test_employee_serializer_accepts_blank_optional_dates_on_partial_update(self):
         employee = Employee.objects.create(

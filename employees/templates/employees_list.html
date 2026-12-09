@@ -103,7 +103,7 @@
         <div id="filterPanel" inert aria-hidden="true"
             class="grid grid-rows-[0fr] transition-[grid-template-rows] duration-200 ease-out">
             <div class="overflow-hidden">
-                <div class="mb-4 grid gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,320px)_minmax(0,220px)_minmax(0,320px)]">
+                <div class="mb-4 grid gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,320px)_minmax(0,220px)_minmax(0,320px)_minmax(0,200px)]">
                     <label class="block text-sm font-semibold text-slate-500">
                         Табель рақами
                         <span class="mt-1.5 flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 focus-within:border-[var(--primary)]">
@@ -129,6 +129,17 @@
                             <input id="phoneFilter" type="tel" inputmode="tel" placeholder="Телефон рақами бўйича қидириш..."
                                 autocomplete="off" spellcheck="false"
                                 class="w-full border-0 bg-transparent p-0 text-sm font-semibold text-slate-700 placeholder:font-normal placeholder:text-slate-400 focus:outline-none">
+                        </span>
+                    </label>
+                    {# «30» — 30 ёшгача (30 ёш ҳам киради). Туғилган санаси йўқ ходимлар бу филтрда чиқмайди. #}
+                    <label class="block text-sm font-semibold text-slate-500">
+                        Ёши
+                        <span class="mt-1.5 flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 focus-within:border-[var(--primary)]">
+                            <i class="fas fa-cake-candles text-xs text-slate-400"></i>
+                            <input id="ageFilter" type="number" min="1" max="150" step="1" inputmode="numeric" placeholder="Масалан: 30"
+                                autocomplete="off"
+                                class="w-full min-w-0 border-0 bg-transparent p-0 text-sm font-semibold text-slate-700 placeholder:font-normal placeholder:text-slate-400 focus:outline-none">
+                            <span class="shrink-0 text-xs font-semibold text-slate-400">ёшгача</span>
                         </span>
                     </label>
                 </div>
@@ -1360,6 +1371,7 @@
     function updateFilterBadge() {
         const count = (document.getElementById('tabelFilter').value.trim() ? 1 : 0)
             + (document.getElementById('phoneFilter').value.trim() ? 1 : 0)
+            + (document.getElementById('ageFilter').value.trim() ? 1 : 0)
             + (document.getElementById('statusFilter').value !== 'active' ? 1 : 0);
         const badge = document.getElementById('filterBadge');
         badge.textContent = String(count);
@@ -1379,8 +1391,8 @@
             loadEmployees(1);
         });
 
-        // Табель рақами ва телефон бўйича қидирув: ёзилиши билан (кичик тўхташдан кейин) ишлайди; Enter — дарҳол.
-        ['tabelFilter', 'phoneFilter'].forEach(function (id) {
+        // Табель рақами, телефон ва ёш бўйича қидирув: ёзилиши билан (кичик тўхташдан кейин) ишлайди; Enter — дарҳол.
+        ['tabelFilter', 'phoneFilter', 'ageFilter'].forEach(function (id) {
             const input = document.getElementById(id);
             input.addEventListener('input', function () {
                 updateFilterBadge();
@@ -1537,7 +1549,7 @@
         ).join('');
     }
 
-    // Жадвал ва Excel экспорти бир хил филтрлар билан ишлайди: қидирув, цех, бўлим, «Ҳолати», табель, телефон.
+    // Жадвал ва Excel экспорти бир хил филтрлар билан ишлайди: қидирув, цех, бўлим, «Ҳолати», табель, телефон, ёш.
     function employeeFilterParams() {
         const params = new URLSearchParams();
         const search = document.getElementById('globalSearchInput').value.trim();
@@ -1553,6 +1565,9 @@
         if (tabelNumber) params.set('tabel_number', tabelNumber);
         const phone = document.getElementById('phoneFilter').value.trim();
         if (phone) params.set('phone', phone);
+        // Ёши: «30» — 30 ёшгача (30 ёш ҳам киради).
+        const maxAge = document.getElementById('ageFilter').value.trim();
+        if (maxAge) params.set('max_age', maxAge);
         return params;
     }
 
