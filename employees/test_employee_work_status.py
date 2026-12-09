@@ -181,10 +181,10 @@ class WorkStatusFormTests(TestCase):
 
     def test_excel_export_has_the_status_column_with_the_card_labels(self):
         html = self.web.get('/employees/').content.decode()
-        row = html[html.index('function employeeExportRow(employee, index)'):html.index('function writeEmployeesWorkbook(rows)')]
-        labels = html[html.index('const EXPORT_WORK_STATUS_LABELS'):html.index('function employeeExportRow(employee, index)')]
+        row = html[html.index('function employeeExportRow(employee)'):html.index('function writeEmployeesWorkbook(rows)')]
+        labels = html[html.index('const EXPORT_WORK_STATUS_LABELS'):html.index('function employeeExportRow(employee)')]
 
-        # Экспортда барча устунлар бор (фойдаланувчи сўрови): «Ҳолати» ходим карточкасидаги ёзувлар билан чиқади.
+        # Экспортда «Ҳолати» устуни бор: ходим карточкасидаги ёзувлар билан чиқади.
         self.assertIn("'Ҳолати': exportStatusLabel(employee)", row)
         for _, label in WORK_STATUS_CHOICES:
             self.assertIn(label, labels)

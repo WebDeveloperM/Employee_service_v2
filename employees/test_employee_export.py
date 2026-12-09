@@ -76,16 +76,15 @@ class EmployeeExcelExportTests(TestCase):
         self.assertEqual(html.count('employeeFilterParams()'), 3)                 # таъриф + жадвал + экспорт
         self.assertEqual(html.count("params.set('tabel_number'"), 1)
 
-    def test_export_has_every_column_of_the_employee_card(self):
+    def test_export_has_exactly_the_requested_columns_in_order(self):
         html = self.html()
-        row = html[html.index('function employeeExportRow(employee, index)'):html.index('function writeEmployeesWorkbook(rows)')]
+        row = html[html.index('function employeeExportRow(employee)'):html.index('function writeEmployeesWorkbook(rows)')]
 
+        # Фойдаланувчи сўрови (2026-12-09): файлда фақат шу 13 та устун, шу тартибда.
         columns = re.findall(r"^\s+'([^']+)': ", row, re.M)
         self.assertEqual(columns, [
-            '№', 'Табель рақами', 'Исм', 'Фамилия', 'Отасининг исми', 'Жинси', 'Туғилган сана', 'Телефон 1', 'Телефон 2',
-            'Цех', 'Цех раҳбари', 'Бўлим', 'Лавозим', 'Даража (разряд)', 'Лавозим тоифаси', 'Ходимлар тоифаси', 'Иш тартиби',
-            'Ҳолати', 'Ишга қабул қилинган сана', 'Лавозим ўзгарган сана', 'Логин', 'Махсус кийим', 'Оёқ кийим', 'Куртка',
-            'Футболка', 'Халат', 'Фотосурат (ҳавола)',
+            'Табель рақами', 'Исм', 'Фамилия', 'Отасининг исми', 'Жинси', 'Цех', 'Цех раҳбари', 'Бўлим', 'Лавозим',
+            'Ҳолати', 'Лавозим тоифаси', 'Ходимлар тоифаси', 'Иш тартиби',
         ])
         # Парол ва техник майдонлар (хеш, metadata, Face ID) файлга тушмайди.
         for secret in ('password', 'metadata', 'requires_face_id'):
