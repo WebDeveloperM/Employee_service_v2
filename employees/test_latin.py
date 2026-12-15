@@ -220,30 +220,50 @@ class LanguageSwitchTests(TestCase):
             first_name_latin='Şukrulla', last_name_latin='Röziev', position_latin='Bölim boşliği', department=self.department,
         )
 
-    def test_in_latin_mode_the_edit_page_shows_the_latin_values_on_top(self):
-        """2026-12-15: лотин тилида таҳрирлаш саҳифасининг юқорисида кириллча исм-фамилия турарди («ШУКРУЛЛА»)."""
+    def test_in_latin_mode_the_edit_page_has_only_latin_names(self):
+        """2026-12-15: лотин тилида таҳрирлаш саҳифасининг юқорисида кириллча исм-фамилия турарди («ШУКРУЛЛА»); кейин
+        фойдаланувчи пастдаги «Кирилл алифбосида» картасини ҳам олиб ташлатди — лотин тилида фақат лотинча."""
         employee = self.edit_page_employee()
         self.client.cookies[LANG_COOKIE] = 'latn'
 
         html = self.client.get(f'/employees/{employee.slug}/edit/').content.decode()
 
         for field in ('first_name', 'last_name', 'surname', 'position'):
-            for name in (field, f'{field}_latin'):
-                self.assertEqual(html.count(f'id="{name}"'), 1, name)   # saveEmployeePage иккаласини ҳам id бўйича юборади
-        top = html[html.index('id="employeePageForm"'):html.index('id="otherScriptCard"')]
-        card = html[html.index('id="otherScriptCard"'):html.index('Ходимнинг бўлинмаси')]
+            self.assertEqual(html.count(f'id="{field}_latin"'), 1, field)
+            self.assertNotIn(f'id="{field}"', html)
+        self.assertNotIn('id="otherScriptCard"', html)
+        self.assertNotIn('Кирилл алифбосида', html)
+        self.assertNotIn('value="Шукрулла"', html)   # сарлавҳадаги тўлиқ исмни latin.js луғат орқали ўгиради
+        top = html[html.index('id="employeePageForm"'):html.index('Ходимнинг бўлинмаси')]
         work = html[html.index('Ходимнинг бўлинмаси'):]
         self.assertIn('id="first_name_latin" value="Şukrulla"', top)
         self.assertIn('id="last_name_latin" value="Röziev"', top)
         self.assertIn('id="surname_latin" value=""', top)        # киритилмаган: бўш (кириллчаси автоматик ўгирилмайди)
-        self.assertNotIn('id="first_name"', top)
-        self.assertIn('Кирилл алифбосида', card)
-        self.assertIn('id="first_name" value="Шукрулла" required', card)
-        self.assertIn('id="last_name" value="Рўзиев" required', card)
-        self.assertIn('id="position" value="Бўлим бошлиғи"', card)
         self.assertIn('id="position_latin" value="Bölim boşliği"', work)
         self.assertIn('const latinEdit = true;', html)
         self.assertNotIn('data-translit-values', html)
+        # saveEmployeePage исм/лавозимни фақат саҳифада бор бўлса юборади (йўқ майдон учун .value хато берарди).
+        save = html[html.index('async function saveEmployeePage'):html.index('async function saveSizeModal')]
+        self.assertIn("['first_name', 'last_name', 'surname', 'position', 'first_name_latin', 'last_name_latin', 'surname_latin', 'position_latin'].forEach", save)
+        self.assertNotIn("'tabel_number', 'gender', 'date_of_birth', 'position'", save)
+
+        # Саҳифа юборадиганидек (кириллча исмсиз) сақлаш кириллчани ўзгартирмайди.
+        api = APIClient()
+        api.force_authenticate(user=self.admin)
+        response = api.patch(f'/api/employees/{employee.slug}/', {
+            'tabel_number': '7693', 'department_id': self.department.pk, 'boss_full_name': 'Boltayev A.I.',
+            'first_name_latin': 'Shukrullo', 'last_name_latin': 'Röziev', 'surname_latin': 'Rahmatoviç', 'position_latin': 'Bosh mutaxassis',
+        }, format='multipart')
+        self.assertEqual(response.status_code, 200, response.content)
+        employee.refresh_from_db()
+        self.assertEqual(
+            (employee.first_name, employee.last_name, employee.surname, employee.position),
+            ('Шукрулла', 'Рўзиев', 'Рахматович', 'Бўлим бошлиғи'),
+        )
+        self.assertEqual(
+            (employee.first_name_latin, employee.surname_latin, employee.position_latin),
+            ('Şukrullo', 'Rahmatoviç', 'Boş mutaxassis'),   # эски ёзув → янги алифбо
+        )
 
     def test_in_cyrillic_mode_the_edit_page_has_only_cyrillic_names(self):
         """2026-12-15: фойдаланувчи кирилл тилидаги «Лотин алифбосида» картасини олиб ташлашни сўради — кирилл тилида
