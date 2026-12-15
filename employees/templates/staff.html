@@ -793,7 +793,7 @@
         document.getElementById('drawerTitle').textContent = unit.name || '';
 
         const boss = document.getElementById('drawerBoss');
-        boss.textContent = unit.boss_full_name ? 'Раҳбар: ' + unit.boss_full_name : '';
+        boss.textContent = unit.boss_full_name ? 'Цех раҳбари: ' + unit.boss_full_name : '';
         boss.classList.toggle('hidden', !unit.boss_full_name);
 
         document.getElementById('drawerTotalStaff').textContent = formatNumber(summary.total_staff);

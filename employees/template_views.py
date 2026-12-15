@@ -1096,6 +1096,7 @@ class EmployeeImportExcelTemplateView(APIView):
                     'slug': employee.slug,
                     'tabel_number': employee.tabel_number,
                     'full_name': str(employee),
+                    'full_name_latin': employee_latin_full_name(employee),   # янги ходим: лотинчаси йўқ — кириллчаси қолади
                     'login': employee.login,
                     'generated_password': password,
                     'role': ROLE_USER,
@@ -1769,7 +1770,7 @@ class EmployeePhoneImportExcelTemplateView(APIView):
 
 
 class EmployeeLatinTemplateDownloadView(APIView):
-    """«Excel дан тўлиқ импорт» шаблони: барча ходимлар лотинча қийматлари билан (бўлмаса — автоматик ўгирилгани)."""
+    """«Excel дан тўлиқ импорт» шаблони: барча ходимлар — кириллча ёзуви ва киритилган лотинчаси (бўлмаса — бўш)."""
 
     permission_classes = [IsAuthenticated, IsAdminOrHrRole]
 
@@ -1940,11 +1941,17 @@ class UserAccessListTemplateView(UserManagementAccessMixin, generics.GenericAPIV
                 'last_name': employee.last_name,
                 'surname': employee.surname,
                 'full_name': str(employee),
+                # «Özbek (lotin)» тилида шулар кўрсатилади (бўш бўлса — кириллчаси): latin.js жуфтларни луғатга олади.
+                'first_name_latin': employee.first_name_latin,
+                'last_name_latin': employee.last_name_latin,
+                'surname_latin': employee.surname_latin,
+                'full_name_latin': employee_latin_full_name(employee),
                 'tabel_number': employee.tabel_number,
                 'login': getattr(getattr(employee, 'user', None), 'username', '') or employee.login,
                 'department_name': employee.department.name if employee.department else '',
                 'section_name': employee.section.name if employee.section else '',
                 'position': employee.position,
+                'position_latin': employee.position_latin,
                 'base_image_url': employee.base_image.url if employee.base_image else None,
                 'base_image_thumb_url': thumbnail_url(employee.base_image),
                 'role': visible_role,

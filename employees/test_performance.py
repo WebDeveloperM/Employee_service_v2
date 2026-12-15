@@ -363,6 +363,26 @@ class StaticAssetsTests(TestCase):
             self.assertNotEqual(render(), before)
         self.assertEqual(render(), before)
 
+    def test_the_hash_follows_the_file_nginx_serves_not_the_freshly_pulled_source(self):
+        """nginx берадиган — collectstatic нусхаси (STATIC_ROOT), у фақат қайта ишга туширишда янгиланади. Хеш манбадан
+        олинганда, `git pull` дан кейин янги ?v= эски файлни берарди ва браузер уни бир йилга сақлаб қоларди."""
+        render = lambda: Template("{% load assets %}{% asset 'app/app.css' %}").render(Context())
+        source = render()
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, 'app'))
+            collected = os.path.join(root, 'app', 'app.css')
+            with open(collected, 'w', encoding='utf-8') as handle:
+                handle.write('/* collectstatic дан олдинги эски app.css */')
+            with override_settings(STATIC_ROOT=root, DEBUG=False):
+                old = render()
+                self.assertNotEqual(old, source)                       # манба янги, лекин nginx ҳали эскисини беради
+                with open(collected, 'w', encoding='utf-8') as handle:   # collectstatic янгисини кўчирди
+                    handle.write('/* янги app.css */')
+                os.utime(collected, ns=(time.time_ns() + 10**9,) * 2)
+                self.assertNotEqual(render(), old)
+            with override_settings(STATIC_ROOT=root, DEBUG=True):     # runserver манбаларни беради
+                self.assertEqual(render(), source)
+
     def test_list_pages_show_thumbnails_not_full_photos(self):
         employees = (TEMPLATES_DIR / 'employees_list.html').read_text(encoding='utf-8')
         self.assertIn('employee.base_image_thumb_url || fullPhoto', employees)

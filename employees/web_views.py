@@ -18,7 +18,7 @@ from .bnpzid import build_bnpzid_redirect, get_bnpzid_authorize_request
 from .dashboard_stats import build_dashboard_charts
 from .import_template import IMPORT_COLUMNS
 from .latin import LANG_LATIN, employee_overrides, request_lang
-from .latin_import import AUTOMATIC_HEADERS as LATIN_AUTOMATIC_HEADERS, LATIN_COLUMNS
+from .latin_import import AUTOMATIC_HEADERS as LATIN_AUTOMATIC_HEADERS, LATIN_FIELDS, TABEL_HEADER as LATIN_TABEL_HEADER
 from .template_views import EmployeeImportExcelTemplateView
 from .models import Department, EMPLOYEE_STATUS_CHOICES, Employee, EmployeeCategory, PositionCategory, Section, ROLE_ADMIN, ROLE_CHOICES, ROLE_HR, UserProfile, WorkSchedule
 from .ordering import order_sections_by_code
@@ -361,8 +361,9 @@ class EmployeesListView(AuthenticatedTemplateView):
         return render(request, self.template_name, {
             'import_columns': IMPORT_COLUMNS,
             'import_tabel_headers': tabel_headers,
-            # «Excelдан тўлиқ импорт» (лотинча номлар) ойнасидаги устунлар — latin_import.LATIN_COLUMNS дан.
-            'latin_columns': LATIN_COLUMNS,
+            # «Excelдан тўлиқ импорт» (лотинча ёзув) ойнасидаги устунлар — latin_import.LATIN_FIELDS дан.
+            'latin_fields': LATIN_FIELDS,
+            'latin_tabel_header': LATIN_TABEL_HEADER,
             'latin_automatic_headers': LATIN_AUTOMATIC_HEADERS,
         })
 

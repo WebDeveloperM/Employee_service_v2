@@ -5,8 +5,10 @@
  * матнни (ва JS кейин қўшган матнни ҳам — MutationObserver) лотинчага ўгиради. Ўгириш қоидалари employees/latin.py
  * билан бир хил (test_latin.py иккаласини бир хил мисолларда текширади).
  *
- * Базадаги лотинча қийматлар (first_name_latin, name_latin, …) тўлдирилган бўлса, автоматик ўгириш ўрнига ўшалар
- * чиқади: API жавобларидаги «X» ва «X_latin» жуфтлари (collect) ва сервер берган луғат (#latin-overrides) — луғат.
+ * Маълумот (ходим исми, лавозими, цех, бўлим, тоифалар, иш тартиби) автоматик ўгирилмайди: базадаги лотинча қиймати
+ * (first_name_latin, name_latin, …) киритилган бўлса — ўша, киритилмаган бўлса — кириллчаси ўзгармай чиқади. Улар
+ * луғатдан олинади: API жавобларидаги «X» ва «X_latin» жуфтлари (collect) ва сервер берган луғат (#latin-overrides).
+ * Луғатдаги қиймат якуний: у қайта ўгирилмайди, фақат атрофидаги сайт матни ўгирилади.
  *
  * Тегилмайдиганлар: формадаги майдон қийматлари (бу маълумот — у кириллча сақланади), <script>, <style>, <textarea>,
  * <code>, <pre> ва data-no-translit белгили элементлар. Фақат кўриш учун очилган формада (data-translit-values)
@@ -84,10 +86,13 @@
         return String(text === null || text === undefined ? '' : text).replace(/\s+/g, ' ').trim();
     }
 
+    // latin бўш бўлса — лотинчаси киритилмаган маълумот: кириллчаси ўзгармай қолади (лекин бошқа ёзувдаги
+    // киритилган лотинчасининг ўрнини эгалламайди: бир хил кириллча матн — бир хил лотинча).
     function register(cyrillic, latin) {
         cyrillic = squeeze(cyrillic);
-        latin = squeeze(latin);
-        if (cyrillic.length < 2 || !latin || !CYRILLIC.test(cyrillic) || overrides.get(cyrillic) === latin) {
+        latin = squeeze(latin) || cyrillic;
+        if (cyrillic.length < 2 || !CYRILLIC.test(cyrillic) || overrides.get(cyrillic) === latin
+            || (latin === cyrillic && overrides.has(cyrillic))) {
             return;
         }
         overrides.set(cyrillic, latin);
@@ -112,21 +117,31 @@
         return overridePattern;
     }
 
+    // Луғатдаги қиймат якуний (қайта ўгирилмайди), орасидаги сайт матни ўгирилади. Луғат сўзлари бутун сўз бўлгани
+    // учун бўлаклар чегарасида ҳарф йўқ: «е» ва «ц» қоидалари бутун матндагидек ишлайди.
     function convert(text) {
         text = text === null || text === undefined ? '' : String(text);
         if (!CYRILLIC.test(text)) {
             return text;
         }
         var pattern = overridesRegExp();
-        if (pattern) {
-            text = text.replace(pattern, function (match) {
-                return overrides.get(squeeze(match)) || match;
-            });
+        if (!pattern) {
+            return toLatin(text);
         }
-        return toLatin(text);
+        var result = '';
+        var last = 0;
+        var match;
+        pattern.lastIndex = 0;
+        while ((match = pattern.exec(text))) {
+            var value = overrides.get(squeeze(match[0]));
+            result += toLatin(text.slice(last, match.index)) + (value === undefined ? toLatin(match[0]) : value);
+            last = match.index + match[0].length;
+        }
+        return result + toLatin(text.slice(last));
     }
 
-    // API жавобидаги {X: 'кирилл', X_latin: 'lotin'} жуфтлари луғатга тушади (ходим, цех, бўлим, тоифа…).
+    // API жавобидаги {X: 'кирилл', X_latin: 'lotin'} жуфтлари луғатга тушади (ходим, цех, бўлим, тоифа…);
+    // X_latin бўш бўлса ҳам: унда X кириллчасича қолади.
     function collect(data, depth) {
         depth = depth || 0;
         if (!active || !data || typeof data !== 'object' || depth > 8) {
@@ -141,7 +156,7 @@
         Object.keys(data).forEach(function (key) {
             var value = data[key];
             if (typeof value === 'string') {
-                if (value && key.length > 6 && key.slice(-6) === '_latin' && typeof data[key.slice(0, -6)] === 'string') {
+                if (key.length > 6 && key.slice(-6) === '_latin' && typeof data[key.slice(0, -6)] === 'string') {
                     register(data[key.slice(0, -6)], value);
                 }
             } else if (value && typeof value === 'object') {
@@ -171,10 +186,15 @@
         }
     }
 
+    // Фақат ўзгарса ёзилади: луғатдаги кириллча маълумот ўгирилгандан кейин ҳам қолади, setAttribute эса қиймат
+    // ўзгармаса ҳам MutationObserver ни қайта чақиради — ҳар сафар ёзилса, саҳифа чексиз айланиб қотади.
     function convertAttribute(element, name) {
         var value = element.getAttribute(name);
         if (value && CYRILLIC.test(value)) {
-            element.setAttribute(name, convert(value));
+            var converted = convert(value);
+            if (converted !== value) {
+                element.setAttribute(name, converted);
+            }
         }
     }
 
@@ -185,7 +205,10 @@
         // Кўриш саҳифасидаги ўчирилган майдонлар: улар серверга юборилмайди, шунинг учун қийматини кўрсатиш учун ўгирса бўлади.
         if (element.tagName === 'INPUT' && element.disabled && element.type !== 'hidden'
             && CYRILLIC.test(element.value) && element.closest('[data-translit-values]')) {
-            element.value = convert(element.value);
+            var converted = convert(element.value);
+            if (converted !== element.value) {
+                element.value = converted;
+            }
         }
     }
 

@@ -2,8 +2,8 @@
 
 Сайт матнлари шаблонларда кирилл ёзувида туради; лотин тили танланганда браузер уларни шу қоидалар билан ўгиради
 (static/app/latin.js — шу функциянинг JS нусхаси, иккаласи бир хил натижа бериши керак: test_latin.py).
-Ходим, цех, бўлим ва рўйхатлардаги лотинча майдонлар (*_latin) тўлдирилган бўлса, автоматик ўгириш ўрнига
-ўшалар кўрсатилади (latin_overrides).
+Маълумот (ходим, цех, бўлим ва рўйхатлар) эса автоматик ўгирилмайди: лотинча майдони (*_latin) киритилган бўлса —
+ўша, бўлмаса кириллчаси ўзгармай кўрсатилади (latin_overrides луғати).
 """
 import re
 
@@ -89,19 +89,26 @@ def request_lang(request):
 
 
 def employee_latin_full_name(employee):
-    """Ходимнинг лотинча тўлиқ исми (Employee.__str__ тартибида): лотинча майдон бўш бўлса, кириллчадан ўгирилади."""
+    """Ходимнинг лотин тилида кўринадиган тўлиқ исми (Employee.__str__ тартибида): лотинча майдон бўш бўлса — кириллчаси
+    (маълумот автоматик ўгирилмайди)."""
     parts = [
-        getattr(employee, f'{field}_latin', '') or to_latin(getattr(employee, field, '') or '')
+        getattr(employee, f'{field}_latin', '') or getattr(employee, field, '') or ''
         for field in ('last_name', 'first_name', 'surname')
     ]
     return ' '.join(part for part in parts if part).strip() or employee.tabel_number
 
 
 def add_override(overrides, cyrillic, latin):
+    """Луғатга: кириллча қиймат → лотинчаси. Лотинчаси киритилмаган бўлса — ўзи (сайтда кириллчасича қолади), лекин
+    бошқа ёзувдаги бир хил матннинг киритилган лотинчаси ўрнини эгалламайди."""
     cyrillic = ' '.join(str(cyrillic or '').split())
     latin = ' '.join(str(latin or '').split())
-    if len(cyrillic) >= 2 and latin and has_cyrillic(cyrillic):
+    if len(cyrillic) < 2 or not has_cyrillic(cyrillic):
+        return
+    if latin:
         overrides[cyrillic] = latin
+    else:
+        overrides.setdefault(cyrillic, cyrillic)
 
 
 def employee_overrides(employee, overrides=None):
@@ -127,7 +134,7 @@ def directory_overrides(overrides=None):
 
     overrides = {} if overrides is None else overrides
     for model in (Section, PositionCategory, EmployeeCategory, WorkSchedule):
-        for name, name_latin in model.objects.exclude(name_latin='').values_list('name', 'name_latin'):
+        for name, name_latin in model.objects.values_list('name', 'name_latin'):
             add_override(overrides, name, name_latin)
     for name, name_latin, boss, boss_latin in Department.objects.values_list(
         'name', 'name_latin', 'boss_full_name', 'boss_full_name_latin',

@@ -331,8 +331,9 @@
                 <h3 class="mt-2 font-display text-2xl font-bold text-slate-900">Excelдан тўлиқ импорт</h3>
                 <p class="mt-2 max-w-2xl text-sm text-slate-500">
                     Ходимлар табель рақами бўйича топилади ва уларнинг маълумотлари янги лотин алифбосида
-                    (<span data-no-translit>Ö ö, Ğ ğ, Ş ş, Ç ç</span>) сақланади. Сайт «Özbek (lotin)» тилида шу ёзувларни кўрсатади,
-                    кириллча маълумотлар ўзгармайди. Аввал файл текширилади: битта хато бўлса ҳам, ҳеч нарса сақланмайди.
+                    (<span data-no-translit>Ö ö, Ğ ğ, Ş ş, Ç ç</span>) сақланади. Сайт «Özbek (lotin)» тилида шу ёзувларни кўрсатади:
+                    лотинчаси киритилмаган маълумот кириллчасича қолади, автоматик ўгирилмайди. Кириллча маълумотлар ўзгармайди.
+                    Аввал файл текширилади: битта хато бўлса ҳам, ҳеч нарса сақланмайди.
                 </p>
             </div>
             <button onclick="closeLatinImportModal()"
@@ -348,8 +349,9 @@
                         <p class="text-xs font-bold uppercase tracking-[0.2em] text-slate-500">1-қадам</p>
                         <h4 class="mt-1 text-base font-bold text-slate-900">Тўлдирилган шаблонни юклаб олинг</h4>
                         <p class="mt-1 text-sm text-slate-500">
-                            Шаблонда барча ходимлар бор. Лотинча ёзуви ҳали киритилмаганлари кириллчадан автоматик ўгириб
-                            ёзилган — фақат хатоларини тузатинг (масалан, <span class="font-mono" data-no-translit>ALIŞEROVIÇ → ALIŞER ÖĞLI</span>).
+                            Шаблонда барча ходимлар бор: «(кирилл)» устунларида базадаги ёзуви, «(лотин)» устунларида аввал
+                            киритилган лотинчаси (ҳали киритилмаган бўлса — бўш). Лотин устунларини тўлдиринг
+                            (масалан, <span class="font-mono" data-no-translit>Алишер ўғли → Alişer öğli</span>).
                         </p>
                     </div>
                     <a id="latinImportTemplateLink" href="/api/template/employees/import-latin/template/"
@@ -362,30 +364,36 @@
                 <details class="mt-4 rounded-2xl bg-white ring-1 ring-slate-100" open>
                     <summary class="cursor-pointer select-none px-4 py-3 text-sm font-bold text-slate-700">
                         Excel даги устунлар
-                        <span class="font-semibold text-slate-400">— қизили мажбурий, қолганлари ихтиёрий</span>
+                        <span class="font-semibold text-slate-400">— қизили мажбурий; лотин устунлари ёзилади, кирилл устунлари фақат кўриш учун</span>
                     </summary>
                     <div class="overflow-x-auto px-4 pb-4">
                         <table class="min-w-full text-sm">
                             <thead class="text-left text-xs font-bold uppercase tracking-[0.12em] text-slate-500">
                                 <tr>
-                                    <th class="py-2 pr-4">Устун номи</th>
-                                    <th class="py-2">Нима ёзилади</th>
+                                    <th class="py-2 pr-4">Кирилл устуни (ўзгармайди)</th>
+                                    <th class="py-2 pr-4">Лотин устуни (тўлдирасиз)</th>
+                                    <th class="py-2">Нима</th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-slate-100">
-                                {% for column in latin_columns %}
                                 <tr>
-                                    <td class="whitespace-nowrap py-2 pr-4 font-semibold {% if not column.target %}text-red-700{% else %}text-slate-800{% endif %}">
-                                        <span data-no-translit>{{ column.header }}</span>{% if not column.target %} *{% endif %}
+                                    <td colspan="2" class="whitespace-nowrap py-2 pr-4 font-semibold text-red-700">
+                                        <span data-no-translit>{{ latin_tabel_header }}</span> *
                                     </td>
-                                    <td class="py-2 text-slate-600">{{ column.hint }}</td>
+                                    <td class="py-2 text-slate-600">Мажбурий. Ходим шу рақам бўйича топилади.</td>
+                                </tr>
+                                {% for field in latin_fields %}
+                                <tr>
+                                    <td class="whitespace-nowrap py-2 pr-4 font-semibold text-slate-500"><span data-no-translit>{{ field.cyrillic_header }}</span></td>
+                                    <td class="whitespace-nowrap py-2 pr-4 font-semibold text-blue-800"><span data-no-translit>{{ field.latin_header }}</span></td>
+                                    <td class="py-2 text-slate-600">{{ field.hint }}</td>
                                 </tr>
                                 {% endfor %}
                                 <tr>
-                                    <td class="whitespace-nowrap py-2 pr-4 font-semibold text-slate-400">
+                                    <td colspan="2" class="whitespace-nowrap py-2 pr-4 font-semibold text-slate-400">
                                         <span data-no-translit>{{ latin_automatic_headers|join:", " }}</span>
                                     </td>
-                                    <td class="py-2 text-slate-500">Керак эмас: лотинчага доим автоматик ўгирилади (<span data-no-translit>Эркак</span> → Erkak, <span data-no-translit>Фаол</span> → Faol). Файлда бўлса ҳам ўқилмайди.</td>
+                                    <td class="py-2 text-slate-500">Керак эмас: танланадиган қийматлар, лотинчаси доим тайёр (<span data-no-translit>Эркак</span> → Erkak, <span data-no-translit>Фаол</span> → Faol). Файлда бўлса ҳам ўқилмайди.</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -400,13 +408,15 @@
                     class="mt-4 block w-full rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-4 text-sm font-semibold text-slate-600 file:mr-3 file:rounded-xl file:border-0 file:bg-blue-600 file:px-4 file:py-2 file:text-sm file:font-bold file:text-white hover:file:bg-blue-700">
                 <ul class="mt-4 grid gap-2 text-sm text-slate-600 sm:grid-cols-2">
                     <li class="rounded-2xl bg-slate-50 px-4 py-3">
-                        Сарлавҳалар кирилл ёки лотинда бўлиши мумкин: <span data-no-translit>«Бўлим», «Bölim», «Bo'lim»</span> — бир хил устун.
+                        Сарлавҳасида «лотин» сўзи бор устунлар ёзилади: <span data-no-translit>«Бўлим (лотин)», «bolim_lotin»</span>.
+                        Белгисиз ёки «(кирилл)» устунлар кириллча ҳисобланади ва ўзгармайди — «Excel экспорти» файлига лотин устунларини қўшиб юкласа ҳам бўлади.
                     </li>
                     <li class="rounded-2xl bg-slate-50 px-4 py-3">
                         Бўш катак ва файлда йўқ устун — ўзгармайди. Ортиқча устунлар (№, сана ва ҳ.к.) ўтказиб юборилади.
+                        Кирилл устунидаги ёзув базадагидан фарқ қилса — огоҳлантирилади (қатор бошқа ходимникими, текширинг).
                     </li>
                     <li class="rounded-2xl bg-slate-50 px-4 py-3">
-                        Қийматда кирилл ҳарфи бўлса — хато: файл лотин алифбосида бўлиши керак.
+                        Лотин устунидаги қийматда кирилл ҳарфи бўлса — хато: у лотин алифбосида ёзилиши керак.
                     </li>
                     <li class="rounded-2xl bg-slate-50 px-4 py-3">
                         Эски ёзув (<span data-no-translit>oʻ, gʻ, sh, ch</span>) янги алифбога (<span data-no-translit>ö, ğ, ş, ç</span>) автоматик ўтказилади.
@@ -1389,6 +1399,8 @@
         if ((payload.not_found_count || 0) > notFound.length) {
             notFound.push(`жами ${payload.not_found_count} та`);
         }
+        const mismatchCount = payload.cyrillic_mismatch_count || 0;
+        const mismatchTotal = mismatchCount > (payload.cyrillic_mismatches || []).length ? ` (жами ${mismatchCount} та, биринчилари)` : '';
         const lines = [
             `Файлдаги қаторлар: ${payload.rows || 0}, топилган ходимлар: ${payload.matched || 0}.`,
             total
@@ -1404,7 +1416,8 @@
                     <div class="text-sm font-bold text-slate-900">${escapeHtml(payload.message || '')}</div>
                     ${lines.map(line => `<div class="mt-1 text-sm text-slate-600">${escapeHtml(line)}</div>`).join('')}
                     ${importListHtml('Бу табель рақамли ходимлар базада топилмади — ўтказиб юборилади:', notFound, 'amber')}
-                    ${importListHtml('Бу устунлар лотинчага автоматик ўгирилади — файлдан ўқилмади:', payload.automatic_columns || [], 'slate')}
+                    ${importListHtml(`Кирилл устунидаги ёзув базадагидан фарқ қилади${mismatchTotal} — кириллча маълумот ўзгармайди, қатор тўғри ходимникими, текширинг:`, payload.cyrillic_mismatches || [], 'amber')}
+                    ${importListHtml('Бу устунлар керак эмас (лотинчаси доим тайёр) — файлдан ўқилмади:', payload.automatic_columns || [], 'slate')}
                     ${importListHtml('Танилмаган устунлар — ўтказиб юборилди:', payload.ignored_columns || [], 'slate')}
                     ${importListHtml('Эътибор беринг:', payload.warnings || [], 'amber')}
                     ${dryRun && total ? `

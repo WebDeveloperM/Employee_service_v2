@@ -1,13 +1,19 @@
-"""«Excel дан тўлиқ импорт»: ходимлар, цех, бўлим ва рўйхатларнинг лотинча (янги алифбо) номларини Excel дан ёзиш.
+"""«Excelдан тўлиқ импорт»: ходимлар, цех, бўлим ва рўйхатларнинг лотинча (янги алифбо) ёзувини Excel дан киритиш.
 
-Ходим табель рақами бўйича топилади. Файлдаги қийматлар унинг ўз ёзувига эмас, лотинча майдонларига ёзилади:
+Ҳар бир маълумотнинг иккита устуни бор: «Исм (кирилл)» — базадаги ёзуви (фақат кўриш ва текшириш учун: импорт уни
+ўзгартирмайди) ва «Исм (лотин)» — лотинча ёзуви: шу сақланади. Ходим табель рақами бўйича топилади:
 - Исм, Фамилия, Отасининг исми, Лавозим → Employee.*_latin;
 - Цех, Цех раҳбари → ходимнинг цехи (Department.name_latin, boss_full_name_latin);
 - Бўлим → ходимнинг бўлими (Section.name_latin);
 - Лавозим тоифаси, Ходимлар тоифаси, Иш тартиби → ходимга бириктирилган рўйхат қиймати (name_latin).
-Жинси ва Ҳолати лотинчага доим автоматик ўгирилади (Erkak/Ayol, Faol, Mehnat ta'tilida…): файлда бўлса ҳам ўқилмайди.
+Лотинча ёзув автоматик ўгириб тўлдирилмайди: шаблонда фақат аввал киритилгани бор, қолгани бўш.
+Жинси ва Ҳолати — танланадиган қийматлар (Erkak/Ayol, Faol, Mehnat ta'tilida…): лотинчаси доим тайёр, файлдан ўқилмайди.
 
-Бўш катак — ўзгармайди. Кирилл ҳарфли қиймат — хато (файл ўгирилмаган). Эски лотин ёзуви (oʻ, gʻ, sh, ch) янги
+Сарлавҳада «лотин» сўзи бўлса — лотинча устун; «кирилл» бўлса ёки белгиси бўлмаса — кириллча («Excel экспорти»
+устунлари ҳам шундай): «Исм (лотин)» = «ism_lotin» = «Ism lotincha»; «Исм» = «Исм (кирилл)» = «ism_krill».
+Кириллча қиймат базадагидан фарқ қилса — огоҳлантириш (қатор бошқа ходимникими?), лекин ҳеч нарса ўзгармайди.
+
+Бўш катак — ўзгармайди. Лотинча қийматда кирилл ҳарфи бўлса — хато. Эски лотин ёзуви (oʻ, gʻ, sh, ch) янги
 алифбога (ö, ğ, ş, ç) ўтказилади. Битта цехнинг ходимлари турли қаторларда цехни турлича ёзган бўлса — хато.
 Аввал текширилади (dry_run): битта хато бўлса ҳам ҳеч нарса сақланмайди.
 """
@@ -25,50 +31,66 @@ from .models import Department, Employee, EmployeeCategory, PositionCategory, Se
 MAX_ROWS = 10000
 SHOWN_ERRORS = 300
 SHOWN_NOT_FOUND = 100
+SHOWN_MISMATCHES = 100
 SHEET_NAMES = ('Ходимлар', 'Xodimlar')
+GUIDE_SHEET_TITLE = 'Йўриқнома'
 TEMPLATE_FILE_NAME = 'Ходимлар_лотин_алифбосида.xlsx'
 
 TARGET_EMPLOYEE = 'employee'
+SCRIPT_CYRILLIC = 'кирилл'
+SCRIPT_LATIN = 'лотин'
+
+TABEL_HEADER = 'Табель рақами'
+TABEL_ALIASES = ('Табельный номер', 'Табель', 'Tabel')
 
 
 @dataclass(frozen=True)
-class LatinColumn:
+class LatinField:
     key: str
-    header: str
-    target: str = ''          # '' — табель (калит); employee; department; section; …
-    field: str = ''           # кириллча майдон (лотинчаси — field + '_latin')
+    label: str                # «Исм» → устунлар «Исм (кирилл)» ва «Исм (лотин)»
+    target: str               # employee; department; section; …
+    field: str                # кириллча майдон (лотинчаси — field + '_latin')
     max_length: int = 255
     width: int = 22
     aliases: tuple = ()
     hint: str = ''
 
+    @property
+    def cyrillic_header(self):
+        return f'{self.label} ({SCRIPT_CYRILLIC})'
 
-# Тартиб — «Excel экспорти» билан бир хил (Жинси ва Ҳолатисиз: улар автоматик).
-LATIN_COLUMNS = (
-    LatinColumn('tabel_number', 'Табель рақами', width=16, aliases=('Табельный номер', 'Табель', 'Tabel'),
-                hint='Мажбурий. Ходим шу рақам бўйича топилади.'),
-    LatinColumn('first_name', 'Исм', TARGET_EMPLOYEE, 'first_name', width=18, aliases=('Имя',),
-                hint='Ходимнинг исми.'),
-    LatinColumn('last_name', 'Фамилия', TARGET_EMPLOYEE, 'last_name', width=20,
-                hint='Ходимнинг фамилияси.'),
-    LatinColumn('surname', 'Отасининг исми', TARGET_EMPLOYEE, 'surname', width=24, aliases=('Отчество',),
-                hint='Ходимнинг отасининг исми.'),
-    LatinColumn('department', 'Цех', 'department', 'name', width=26, aliases=('Tsex',),
-                hint='Ходим цехининг номи: шу цехдаги барча ходимларда бир хил ёзилсин.'),
-    LatinColumn('boss_full_name', 'Цех раҳбари', 'department', 'boss_full_name', width=26, aliases=('Руководитель цеха',),
-                hint='Ходим цехининг раҳбари (Ф.И.Ш.).'),
-    LatinColumn('section', 'Бўлим', 'section', 'name', width=26, aliases=('Отдел', 'Bolim'),
-                hint='Ходим бўлимининг номи.'),
-    LatinColumn('position', 'Лавозим', TARGET_EMPLOYEE, 'position', max_length=1000, width=34, aliases=('Должность',),
-                hint='Ходимнинг лавозими.'),
-    LatinColumn('position_category', 'Лавозим тоифаси', 'position_category', 'name', max_length=100, width=20,
-                hint='Ходимга бириктирилган лавозим тоифасининг номи.'),
-    LatinColumn('employee_category', 'Ходимлар тоифаси', 'employee_category', 'name', max_length=100, width=22,
-                hint='Ходимга бириктирилган ходимлар тоифасининг номи.'),
-    LatinColumn('work_schedule', 'Иш тартиби', 'work_schedule', 'name', max_length=100, width=22,
-                hint='Ходимнинг иш тартиби номи.'),
+    @property
+    def latin_header(self):
+        return f'{self.label} ({SCRIPT_LATIN})'
+
+    def header(self, script):
+        return self.latin_header if script == SCRIPT_LATIN else self.cyrillic_header
+
+
+# Тартиб — «Excel экспорти» билан бир хил (Жинси ва Ҳолатисиз).
+LATIN_FIELDS = (
+    LatinField('first_name', 'Исм', TARGET_EMPLOYEE, 'first_name', width=18, aliases=('Имя',),
+               hint='Ходимнинг исми.'),
+    LatinField('last_name', 'Фамилия', TARGET_EMPLOYEE, 'last_name', width=20,
+               hint='Ходимнинг фамилияси.'),
+    LatinField('surname', 'Отасининг исми', TARGET_EMPLOYEE, 'surname', width=24, aliases=('Отчество',),
+               hint='Ходимнинг отасининг исми.'),
+    LatinField('department', 'Цех', 'department', 'name', width=30, aliases=('Tsex',),
+               hint='Ходим цехининг номи: шу цехдаги барча ходимларда бир хил ёзилсин.'),
+    LatinField('boss_full_name', 'Цех раҳбари', 'department', 'boss_full_name', width=26, aliases=('Руководитель цеха',),
+               hint='Ходим цехининг раҳбари (Ф.И.Ш.).'),
+    LatinField('section', 'Бўлим', 'section', 'name', width=30, aliases=('Отдел', 'Bolim'),
+               hint='Ходим бўлимининг номи: шу бўлимдаги барча ходимларда бир хил ёзилсин.'),
+    LatinField('position', 'Лавозим', TARGET_EMPLOYEE, 'position', max_length=1000, width=34, aliases=('Должность',),
+               hint='Ходимнинг лавозими.'),
+    LatinField('position_category', 'Лавозим тоифаси', 'position_category', 'name', max_length=100, width=20,
+               hint='Ходимга бириктирилган лавозим тоифасининг номи.'),
+    LatinField('employee_category', 'Ходимлар тоифаси', 'employee_category', 'name', max_length=100, width=22,
+               hint='Ходимга бириктирилган ходимлар тоифасининг номи.'),
+    LatinField('work_schedule', 'Иш тартиби', 'work_schedule', 'name', max_length=100, width=22,
+               hint='Ходимнинг иш тартиби номи.'),
 )
-# Файлда бўлиши мумкин, лекин ўқилмайди: лотинчаси доим автоматик.
+# Файлда бўлиши мумкин, лекин ўқилмайди: лотинчаси доим тайёр (танланадиган қийматлар).
 AUTOMATIC_HEADERS = ('Жинси', 'Ҳолати')
 
 TARGET_MODELS = {
@@ -87,19 +109,26 @@ TARGET_LABELS = {
     'work_schedule': 'иш тартиби',
 }
 
-
-def header_key(value):
-    """Сарлавҳа кирилл ёки лотинда (эски ёки янги ёзувда) ёзилган бўлса ҳам бир хил калит: «Бўлим» = «Bo'lim» = «Bölim»."""
-    text = re.sub(r'\(.*?\)', ' ', str(value or ''))   # «Исм (лотин)» → «Исм»
-    text = old_latin_to_new(to_latin(text)).casefold()
-    return re.sub(r'[^0-9a-zöğşç]+', '', text)
+_LATIN_MARK_RE = re.compile(r'lotin[a-zöğşç]*')
+_CYRILLIC_MARK_RE = re.compile(r'kiril[a-zöğşç]*|kril[a-zöğşç]*')
 
 
-HEADER_COLUMNS = {}
-for _column in LATIN_COLUMNS:
-    for _label in (_column.header, *_column.aliases):
-        HEADER_COLUMNS[header_key(_label)] = _column
-AUTOMATIC_KEYS = {header_key(label): label for label in (*AUTOMATIC_HEADERS, 'Пол', 'Статус')}
+def parse_header(value):
+    """(калит, ёзув). Сарлавҳа кирилл ёки лотинда (эски ёки янги ёзувда) бўлса ҳам калит бир хил: «Бўлим» = «Bo'lim» =
+    «Bölim». Ёзув — «лотин» сўзи бўлса лотинча, акс ҳолда кириллча: «Исм (лотин)», «ism_lotin» → ('ism', лотин)."""
+    text = old_latin_to_new(to_latin(str(value or ''))).casefold()
+    script = SCRIPT_LATIN if _LATIN_MARK_RE.search(text) else SCRIPT_CYRILLIC
+    text = _CYRILLIC_MARK_RE.sub(' ', _LATIN_MARK_RE.sub(' ', text))
+    text = re.sub(r'\(.*?\)', ' ', text)   # бошқа изоҳлар: «Табель рақами (мажбурий)» → «Табель рақами»
+    return re.sub(r'[^0-9a-zöğşç]+', '', text), script
+
+
+FIELD_BY_KEY = {}
+for _field in LATIN_FIELDS:
+    for _label in (_field.label, *_field.aliases):
+        FIELD_BY_KEY[parse_header(_label)[0]] = _field
+TABEL_KEYS = {parse_header(label)[0] for label in (TABEL_HEADER, *TABEL_ALIASES)}
+AUTOMATIC_KEYS = {parse_header(label)[0] for label in (*AUTOMATIC_HEADERS, 'Пол', 'Статус')}
 
 
 class LatinImportError(Exception):
@@ -137,6 +166,11 @@ def read_rows(uploaded_file):
     raise LatinImportError('Файл бўш.')
 
 
+def stored_text(obj, field):
+    """Базадаги қиймат (бўшлиқлари йиғилган) — шаблон ва кириллча устунни солиштириш учун."""
+    return ' '.join(str(getattr(obj, field, '') or '').split()) if obj is not None else ''
+
+
 class LatinImport:
     """Файлни текширади (check) ва ёзади (apply). Хато бўлса, apply чақирилмайди."""
 
@@ -145,16 +179,18 @@ class LatinImport:
         self.errors = []
         self.warnings = []
         self.not_found = []
+        self.mismatches = []    # кириллча устундаги қиймат базадагидан фарқ қилади (ўзгармайди)
         self.converted = 0      # эски лотин ёзувидан янгисига ўтказилган қийматлар
         self.rows = 0
-        self.columns = {}       # устун индекси → LatinColumn
+        self.tabel_index = None
+        self.columns = {}       # устун индекси → (LatinField, ёзув)
         self.ignored_headers = []
         self.automatic_headers = []
         self._map_headers(headers)
         if len(data_rows) > MAX_ROWS:
             raise LatinImportError(f'Бир марта импортда {MAX_ROWS} тадан ортиқ қатор юклаб бўлмайди.')
         self.data_rows = data_rows
-        # Ёзиладиган қийматлар: (target, pk) → {майдон: {қиймат: [қаторлар]}}
+        # Ёзиладиган қийматлар: (target, pk) → {LatinField: {қиймат: [қаторлар]}}
         self.values = {}
         self.objects = {}       # (target, pk) → объект
         self.matched = 0
@@ -165,23 +201,28 @@ class LatinImport:
         for index, header in enumerate(headers):
             if not header:
                 continue
-            key = header_key(header)
-            column = HEADER_COLUMNS.get(key)
-            if column is None:
-                if key in AUTOMATIC_KEYS:
-                    self.automatic_headers.append(header)
-                else:
-                    self.ignored_headers.append(header)
+            key, script = parse_header(header)
+            if key in TABEL_KEYS:
+                if self.tabel_index is not None:
+                    raise LatinImportError(f'«{TABEL_HEADER}» устуни файлда икки марта бор: «{headers[self.tabel_index]}» ва «{header}».')
+                self.tabel_index = index
                 continue
-            if column.key in seen:
-                raise LatinImportError(f'«{column.header}» устуни файлда икки марта бор: «{seen[column.key]}» ва «{header}».')
-            seen[column.key] = header
-            self.columns[index] = column
-        if 'tabel_number' not in seen:
-            raise LatinImportError('«Табель рақами» устуни топилмади: ходимлар шу рақам бўйича топилади.')
-        if len(seen) == 1:
+            field = FIELD_BY_KEY.get(key)
+            if field is None:
+                (self.automatic_headers if key in AUTOMATIC_KEYS else self.ignored_headers).append(header)
+                continue
+            slot = (field.key, script)
+            if slot in seen:
+                raise LatinImportError(f'«{field.header(script)}» устуни файлда икки марта бор: «{seen[slot]}» ва «{header}».')
+            seen[slot] = header
+            self.columns[index] = (field, script)
+        if self.tabel_index is None:
+            raise LatinImportError(f'«{TABEL_HEADER}» устуни топилмади: ходимлар шу рақам бўйича топилади.')
+        if not any(script == SCRIPT_LATIN for _field, script in self.columns.values()):
             raise LatinImportError(
-                'Файлда лотинча маълумот устунлари йўқ. Сарлавҳалар: ' + ', '.join(column.header for column in LATIN_COLUMNS[1:]) + '.'
+                'Файлда лотинча устунлар йўқ. Лотинча ёзув сарлавҳасида «(лотин)» бўлган устунларда бўлиши керак: '
+                + ', '.join(f'«{field.latin_header}»' for field in LATIN_FIELDS)
+                + '. Сарлавҳасида «(лотин)» бўлмаган устунлар кириллча ҳисобланади ва ўзгартирилмайди.'
             )
 
     # ---- Текширув ----
@@ -190,21 +231,20 @@ class LatinImport:
 
     def check(self):
         employees = self._employees_by_tabel()
-        tabel_index = next(index for index, column in self.columns.items() if column.key == 'tabel_number')
         seen_tabels = {}
 
         for offset, row in enumerate(self.data_rows):
             row_number = self.header_row + 1 + offset
             cells = {index: _cell_text(row[index]) if index < len(row) else '' for index in self.columns}
-            if not any(cells.values()):
+            tabel = tabel_text(row[self.tabel_index]) if self.tabel_index < len(row) else ''
+            if not tabel and not any(cells.values()):
                 continue
             self.rows += 1
-            tabel = tabel_text(row[tabel_index]) if tabel_index < len(row) else ''
             if not tabel:
-                self.error(row_number, '', 'Табель рақами', 'Табель рақами бўш.')
+                self.error(row_number, '', TABEL_HEADER, 'Табель рақами бўш.')
                 continue
             if tabel in seen_tabels:
-                self.error(row_number, tabel, 'Табель рақами', f'Табель рақами файлда такрорланмоқда ({seen_tabels[tabel]}-қаторда ҳам бор).')
+                self.error(row_number, tabel, TABEL_HEADER, f'Табель рақами файлда такрорланмоқда ({seen_tabels[tabel]}-қаторда ҳам бор).')
                 continue
             seen_tabels[tabel] = row_number
 
@@ -216,12 +256,15 @@ class LatinImport:
                 continue
             self.matched += 1
 
-            for index, column in self.columns.items():
-                if column.key == 'tabel_number' or not cells[index]:
+            for index, (field, script) in self.columns.items():
+                if not cells[index]:
                     continue
-                value = self._clean(row_number, tabel, column, cells[index])
+                if script == SCRIPT_CYRILLIC:
+                    self._compare_cyrillic(row_number, tabel, employee, field, cells[index])
+                    continue
+                value = self._clean(row_number, tabel, field, cells[index])
                 if value is not None:
-                    self._stage(row_number, tabel, employee, column, value)
+                    self._stage(row_number, tabel, employee, field, value)
 
         self._check_conflicts()
         return not self.errors
@@ -241,37 +284,46 @@ class LatinImport:
                 employees[('digits', key)] = found[0]
         return employees
 
-    def _clean(self, row_number, tabel, column, value):
+    @staticmethod
+    def _target(employee, field):
+        return employee if field.target == TARGET_EMPLOYEE else getattr(employee, field.target)
+
+    def _compare_cyrillic(self, row_number, tabel, employee, field, value):
+        """Кириллча устун фақат текширув учун: базадагидан фарқ қилса — огоҳлантириш (масалан, қаторлар сурилиб кетган)."""
+        stored = stored_text(self._target(employee, field), field.field)
+        if value.casefold() != stored.casefold():
+            self.mismatches.append(
+                f'{row_number}-қатор (табель {tabel}): «{field.cyrillic_header}» базада «{stored or "—"}», файлда «{value}».'
+            )
+
+    def _clean(self, row_number, tabel, field, value):
         if has_cyrillic(value):
-            self.error(row_number, tabel, column.header, f'«{value}» — кирилл ҳарфлари бор: қиймат лотин алифбосида ёзилиши керак.')
+            self.error(row_number, tabel, field.latin_header, f'«{value}» — кирилл ҳарфлари бор: қиймат лотин алифбосида ёзилиши керак.')
             return None
         new_value = old_latin_to_new(value)
         if new_value != value:
             self.converted += 1
-        if len(new_value) > column.max_length:
-            self.error(row_number, tabel, column.header, f'Жуда узун: кўпи билан {column.max_length} белги.')
+        if len(new_value) > field.max_length:
+            self.error(row_number, tabel, field.latin_header, f'Жуда узун: кўпи билан {field.max_length} белги.')
             return None
         return new_value
 
-    def _stage(self, row_number, tabel, employee, column, value):
-        if column.target == TARGET_EMPLOYEE:
-            target_object = employee
-        else:
-            target_object = getattr(employee, column.target)
-            if target_object is None:
-                label = TARGET_LABELS[column.target]
-                self.warnings.append(f'{row_number}-қатор (табель {tabel}): ходимнинг {label}и кўрсатилмаган — «{column.header}» ёзилмади.')
-                return
-        key = (column.target, target_object.pk)
+    def _stage(self, row_number, tabel, employee, field, value):
+        target_object = self._target(employee, field)
+        if target_object is None:
+            label = TARGET_LABELS[field.target]
+            self.warnings.append(f'{row_number}-қатор (табель {tabel}): ходимнинг {label}и кўрсатилмаган — «{field.latin_header}» ёзилмади.')
+            return
+        key = (field.target, target_object.pk)
         self.objects[key] = target_object
-        self.values.setdefault(key, {}).setdefault(column, {}).setdefault(value, []).append(row_number)
+        self.values.setdefault(key, {}).setdefault(field, {}).setdefault(value, []).append(row_number)
 
     def _check_conflicts(self):
         for (target, _pk), fields in self.values.items():
             if target == TARGET_EMPLOYEE:
                 continue
             target_object = self.objects[(target, _pk)]
-            for column, variants in fields.items():
+            for field, variants in fields.items():
                 if len(variants) < 2:
                     continue
                 described = '; '.join(
@@ -280,8 +332,8 @@ class LatinImport:
                 )
                 first_row = min(row for rows in variants.values() for row in rows)
                 self.error(
-                    first_row, '', column.header,
-                    f'«{getattr(target_object, column.field)}» ({TARGET_LABELS[target]}) учун файлда турлича ёзилган: {described}. '
+                    first_row, '', field.latin_header,
+                    f'«{getattr(target_object, field.field)}» ({TARGET_LABELS[target]}) учун файлда турлича ёзилган: {described}. '
                     'Битта ёзувини қолдиринг.',
                 )
 
@@ -292,9 +344,9 @@ class LatinImport:
         for key, fields in self.values.items():
             target_object = self.objects[key]
             updated = []
-            for column, variants in fields.items():
+            for field, variants in fields.items():
                 value = next(iter(variants))
-                latin_field = f'{column.field}_latin'
+                latin_field = f'{field.field}_latin'
                 if getattr(target_object, latin_field) != value:
                     setattr(target_object, latin_field, value)
                     updated.append(latin_field)
@@ -312,65 +364,88 @@ class LatinImport:
 
     def summary(self, changed):
         counts = {target: len(changed.get(target, [])) for target in (TARGET_EMPLOYEE, *TARGET_MODELS)}
+        mapped = sorted(self.columns.items())
         return {
             'rows': self.rows,
             'matched': self.matched,
             'changes': counts,
             'converted_old_latin': self.converted,
-            'columns': [column.header for column in self.columns.values()],
+            'latin_columns': [field.latin_header for _index, (field, script) in mapped if script == SCRIPT_LATIN],
+            'cyrillic_columns': [field.cyrillic_header for _index, (field, script) in mapped if script == SCRIPT_CYRILLIC],
             'ignored_columns': self.ignored_headers,
             'automatic_columns': self.automatic_headers,
             'not_found_count': len(self.not_found),
             'not_found': self.not_found[:SHOWN_NOT_FOUND],
+            'cyrillic_mismatch_count': len(self.mismatches),
+            'cyrillic_mismatches': self.mismatches[:SHOWN_MISMATCHES],
             'warnings': self.warnings[:SHOWN_ERRORS],
             'error_count': len(self.errors),
             'errors': self.errors[:SHOWN_ERRORS],
         }
 
 
-def latin_value(obj, field):
-    """Шаблон учун: базадаги лотинча қиймат, бўлмаса кириллчадан автоматик ўгирилгани."""
-    if obj is None:
-        return ''
-    return getattr(obj, f'{field}_latin', '') or to_latin(getattr(obj, field, '') or '')
-
-
-HEADER_FILL = PatternFill('solid', fgColor='092482')
+HEADER_FILL = PatternFill('solid', fgColor='092482')      # лотинча — тўлдириладиган устунлар
+CYRILLIC_HEADER_FILL = PatternFill('solid', fgColor='64748B')
 KEY_FILL = PatternFill('solid', fgColor='B91C1C')
+CYRILLIC_CELL_FILL = PatternFill('solid', fgColor='F1F5F9')
+CYRILLIC_CELL_FONT = Font(color='475569')
+
+GUIDE_LINES = (
+    ('Лотин алифбосидаги ёзувни киритиш', True),
+    ('', False),
+    ('1. «Ходимлар» варағида ҳар бир маълумотнинг иккита устуни бор: «… (кирилл)» ва «… (лотин)».', False),
+    ('2. Кулранг «(кирилл)» устунлари — базадаги ёзув, фақат кўриш учун: импорт уларни ўзгартирмайди.', False),
+    ('3. Кўк «(лотин)» устунларини янги лотин алифбосида тўлдиринг (Ö ö, Ğ ğ, Ş ş, Ç ç). Эски ёзув (oʻ, gʻ, sh, ch) ҳам бўлади — ўзи ўтказилади.', False),
+    ('4. Бўш катак — ўзгармайди. Кирилл ҳарфли лотинча қиймат — хато.', False),
+    ('5. Цех, бўлим, тоифа ва иш тартиби бир нечта ходимга умумий: улар ҳамма қаторларда бир хил ёзилсин ёки фақат биттасида ёзилсин.', False),
+    ('6. «Табель рақами» устунини ўзгартирманг: ходим шу рақам бўйича топилади.', False),
+    ('7. Сайтда «Excelдан тўлиқ импорт» → «Файлни текшириш» → «Импортни бошлаш».', False),
+)
 
 
 def build_latin_template():
-    """Ҳамма ходимлар билан тўлдирилган шаблон: лотинча қиймат бўлмаса, кириллчадан автоматик ўгирилгани ёзилади —
-    фақат хатоларини (масалан, «ALIŞEROVIÇ» → «ALIŞER ÖĞLI») тузатиб, қайта юклаш кифоя."""
+    """Ҳамма ходимлар: кириллча устунларда базадаги ёзув, лотинча устунларда аввал киритилгани (бўлмаса — бўш).
+    Лотинча ёзув автоматик ўгириб тўлдирилмайди."""
     workbook = Workbook()
     sheet = workbook.active
     sheet.title = SHEET_NAMES[0]
-    for index, column in enumerate(LATIN_COLUMNS, start=1):
-        cell = sheet.cell(row=1, column=index, value=column.header)
+    headers = [(TABEL_HEADER, KEY_FILL, 16, None)]
+    for field in LATIN_FIELDS:
+        headers.append((field.cyrillic_header, CYRILLIC_HEADER_FILL, field.width, SCRIPT_CYRILLIC))
+        headers.append((field.latin_header, HEADER_FILL, field.width, SCRIPT_LATIN))
+    for index, (header, fill, width, _script) in enumerate(headers, start=1):
+        cell = sheet.cell(row=1, column=index, value=header)
         cell.font = Font(bold=True, color='FFFFFF')
-        cell.fill = KEY_FILL if not column.target else HEADER_FILL
+        cell.fill = fill
         cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
         dimension = sheet.column_dimensions[get_column_letter(index)]
-        dimension.width = column.width
-        dimension.number_format = '@'
-    sheet.row_dimensions[1].height = 30
+        dimension.width = width
+        dimension.number_format = '@'   # матн: «4-5» ёки «005400» сана/сонга айланиб қолмасин
+    sheet.row_dimensions[1].height = 32
     sheet.freeze_panes = 'B2'
 
     employees = Employee.objects.filter(is_deleted=False).select_related(
         'department', 'section', 'position_category', 'employee_category', 'work_schedule',
     ).order_by('department__sort_order', 'department__name', 'section__name', 'last_name', 'first_name', 'tabel_number')
     for employee in employees.iterator(chunk_size=1000):
-        values = []
-        for column in LATIN_COLUMNS:
-            if not column.target:
-                values.append(employee.tabel_number)
-            elif column.target == TARGET_EMPLOYEE:
-                values.append(latin_value(employee, column.field))
-            else:
-                values.append(latin_value(getattr(employee, column.target), column.field))
+        values = [employee.tabel_number]
+        for field in LATIN_FIELDS:
+            target = LatinImport._target(employee, field)
+            values.append(stored_text(target, field.field) or None)              # бўш катак, '' эмас
+            values.append(stored_text(target, f'{field.field}_latin') or None)
         sheet.append(values)
-    for row in sheet.iter_rows(min_row=2, max_col=1):
+    for row in sheet.iter_rows(min_row=2):
         row[0].number_format = '@'   # табель — матн: бошидаги 0 сақланади
+        for cell, (_header, _fill, _width, script) in zip(row, headers):
+            if script == SCRIPT_CYRILLIC:
+                cell.fill = CYRILLIC_CELL_FILL
+                cell.font = CYRILLIC_CELL_FONT
+
+    guide = workbook.create_sheet(GUIDE_SHEET_TITLE)
+    guide.column_dimensions['A'].width = 130
+    for line, bold in GUIDE_LINES:
+        guide.append([line])
+        guide.cell(row=guide.max_row, column=1).font = Font(bold=bold, size=13 if bold else 11)
 
     buffer = BytesIO()
     workbook.save(buffer)

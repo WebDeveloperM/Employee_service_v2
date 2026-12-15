@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load assets latin_tags %}
+{% load assets %}
 
 {# IMask (телефон ва сана маскаси) — фақат ходим формаларида керак; defer: DOMContentLoaded дан олдин тайёр бўлади. #}
 {% block extra_head %}<script src="{% asset 'vendor/imask/imask.min.js' %}" defer></script>{% endblock %}
@@ -133,25 +133,25 @@
                 <div class="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
                     <h4 class="mb-2 text-sm font-bold uppercase tracking-wider text-slate-700"><i class="fas fa-language mr-2 text-[var(--info)]"></i>Лотин алифбосида</h4>
                     <p class="text-sm text-slate-500">
-                        Сайтнинг «Özbek (lotin)» тили учун, янги алифбода (Ö ö, Ğ ğ, Ş ş, Ç ç). Бўш қолса, кириллчадан автоматик
-                        ўгирилгани кўрсатилади (майдондаги кулранг ёзув). Эски ёзув (oʻ, gʻ, sh, ch) сақлашда янги алифбога ўтказилади.
+                        Сайтнинг «Özbek (lotin)» тили учун, янги алифбода (Ö ö, Ğ ğ, Ş ş, Ç ç). Бўш қолса, лотин тилида ҳам кириллчаси
+                        кўрсатилади: маълумот автоматик ўгирилмайди. Эски ёзув (oʻ, gʻ, sh, ch) сақлашда янги алифбога ўтказилади.
                     </p>
                     <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                         <div>
                             <label class="mb-2 block text-sm font-bold text-slate-700">Исм</label>
-                            <input type="text" id="first_name_latin" value="{{ employee.first_name_latin }}" placeholder="{{ employee.first_name|to_latin }}" class="table-filter" autocomplete="off">
+                            <input type="text" id="first_name_latin" value="{{ employee.first_name_latin }}" placeholder="Лотин алифбосида" class="table-filter" autocomplete="off">
                         </div>
                         <div>
                             <label class="mb-2 block text-sm font-bold text-slate-700">Фамилия</label>
-                            <input type="text" id="last_name_latin" value="{{ employee.last_name_latin }}" placeholder="{{ employee.last_name|to_latin }}" class="table-filter" autocomplete="off">
+                            <input type="text" id="last_name_latin" value="{{ employee.last_name_latin }}" placeholder="Лотин алифбосида" class="table-filter" autocomplete="off">
                         </div>
                         <div>
                             <label class="mb-2 block text-sm font-bold text-slate-700">Отасининг исми</label>
-                            <input type="text" id="surname_latin" value="{{ employee.surname_latin }}" placeholder="{{ employee.surname|to_latin }}" class="table-filter" autocomplete="off">
+                            <input type="text" id="surname_latin" value="{{ employee.surname_latin }}" placeholder="Лотин алифбосида" class="table-filter" autocomplete="off">
                         </div>
                         <div>
                             <label class="mb-2 block text-sm font-bold text-slate-700">Лавозим</label>
-                            <input type="text" id="position_latin" value="{{ employee.position_latin }}" placeholder="{{ employee.position|to_latin }}" class="table-filter" autocomplete="off">
+                            <input type="text" id="position_latin" value="{{ employee.position_latin }}" placeholder="Лотин алифбосида" class="table-filter" autocomplete="off">
                         </div>
                     </div>
                 </div>
@@ -1094,7 +1094,7 @@
         ['first_name', 'last_name', 'surname', 'tabel_number', 'gender', 'date_of_birth', 'position', 'grade', 'boss_full_name', 'special_clothing_size', 'shoe_size', 'jacket_size', 'tshirt_size', 'date_of_employment', 'work_schedule_id', 'position_category_id', 'employee_category_id', 'phone_number_1', 'phone_number_2', 'login'].forEach(id => {
             formData.append(id, document.getElementById(id).value);
         });
-        // Лотинча майдонлар (фақат таҳрирлаш саҳифасида бор): бўш — автоматик ўгириш.
+        // Лотинча майдонлар (фақат таҳрирлаш саҳифасида бор): бўш — лотин тилида кириллчаси кўрсатилади.
         ['first_name_latin', 'last_name_latin', 'surname_latin', 'position_latin'].forEach(id => {
             const field = document.getElementById(id);
             if (field) {
