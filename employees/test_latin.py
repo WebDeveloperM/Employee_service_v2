@@ -14,7 +14,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase
 from rest_framework.test import APIClient
 
-from .latin import _LETTERS, LANG_COOKIE, add_override, employee_latin_full_name, has_cyrillic, old_latin_to_new, to_latin
+from .latin import _LETTERS, LANG_COOKIE, add_override, employee_latin_full_name, old_latin_to_new, to_latin
 from .latin_import import FIELD_BY_KEY, LATIN_FIELDS, SCRIPT_CYRILLIC, SCRIPT_LATIN, TABEL_HEADER, parse_header
 from .models import (
     Department, Employee, EmployeeCategory, PositionCategory, ROLE_ADMIN, ROLE_USER, Section, UserProfile, WorkSchedule,
@@ -435,24 +435,27 @@ class LatinImportTests(TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(api.get(TEMPLATE_URL).status_code, 403)
 
-    def test_the_template_has_the_tabels_and_only_entered_latin_values(self):
-        self.akbar.first_name_latin = 'Akbarjon'
-        self.akbar.save()
-
+    def test_the_template_is_an_empty_table_the_user_fills_with_any_tabels(self):
         response = self.api.get(TEMPLATE_URL)
 
         self.assertEqual(response.status_code, 200)
         workbook = openpyxl.load_workbook(BytesIO(response.content))
         self.assertEqual(workbook.sheetnames, ['Ходимлар', 'Йўриқнома'])
-        rows = list(workbook['Ходимлар'].iter_rows(values_only=True))
-        self.assertEqual(list(rows[0]), self.HEADERS)
-        by_tabel = {row[0]: row for row in rows[1:]}
-        self.assertEqual(set(by_tabel), {'005400', '77'})
-        self.assertEqual(by_tabel['005400'][1:5], ('Akbarjon', None, None, None))   # автоматик ўгириб тўлдирилмайди
-        self.assertFalse(any(has_cyrillic(value) for row in rows[1:] for value in row))   # кириллча қиймат йўқ
-        # Шаблонни ўзгартирмай қайта юкласа ҳам ишлайди: ҳеч нарса ўзгармайди.
-        payload = self.api.post(IMPORT_URL, {'excel_file': SimpleUploadedFile('t.xlsx', response.content), 'dry_run': 'true'}, format='multipart').json()
-        self.assertEqual((sum(payload['changes'].values()), payload['ignored_columns']), (0, []))
+        sheet = workbook['Ходимлар']
+        self.assertEqual([list(row) for row in sheet.iter_rows(values_only=True)], [self.HEADERS])   # ходимлар қатори йўқ
+        self.assertEqual(sheet.column_dimensions['A'].number_format, '@')   # ёзилган «005400» нинг 0 и йўқолмайди
+
+        # Фойдаланувчи ўзи тўлдиради: исталган табель рақамлари, исталган тартибда.
+        sheet.append(['77', 'Olim'])
+        sheet.append(['005400', 'Akbar', 'Fazilov'])
+        buffer = BytesIO()
+        workbook.save(buffer)
+        response = self.api.post(IMPORT_URL, {'excel_file': SimpleUploadedFile('t.xlsx', buffer.getvalue())}, format='multipart')
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.akbar.refresh_from_db()
+        self.olim.refresh_from_db()
+        self.assertEqual((self.akbar.first_name_latin, self.akbar.last_name_latin, self.olim.first_name_latin), ('Akbar', 'Fazilov', 'Olim'))
 
     def test_the_page_has_the_button_and_the_column_list(self):
         web = Client(HTTP_HOST='192.168.101.6')

@@ -1770,7 +1770,7 @@ class EmployeePhoneImportExcelTemplateView(APIView):
 
 
 class EmployeeLatinTemplateDownloadView(APIView):
-    """«Excel дан тўлиқ импорт» шаблони: барча ходимларнинг табель рақами ва киритилган лотинча ёзуви (бўлмаса — бўш)."""
+    """«Excel дан тўлиқ импорт» шаблони: бўш жадвал — «Табель рақами» ва лотинча устунлар сарлавҳалари."""
 
     permission_classes = [IsAuthenticated, IsAdminOrHrRole]
 

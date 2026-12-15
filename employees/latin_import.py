@@ -6,7 +6,8 @@
 - Цех, Цех раҳбари → ходимнинг цехи (Department.name_latin, boss_full_name_latin);
 - Бўлим → ходимнинг бўлими (Section.name_latin);
 - Лавозим тоифаси, Ходимлар тоифаси, Иш тартиби → ходимга бириктирилган рўйхат қиймати (name_latin).
-Лотинча ёзув автоматик ўгириб тўлдирилмайди: шаблонда фақат аввал киритилгани бор, қолгани бўш.
+Шаблон — бўш жадвал (фақат сарлавҳалар): табель рақамларини (базадаги исталган ходимники) ва лотинча ёзувни
+фойдаланувчи ўзи ёзади; қаторлар тартиби ва сони исталганча. Лотинча ёзув автоматик ўгириб тўлдирилмайди.
 Жинси ва Ҳолати — танланадиган қийматлар (Erkak/Ayol, Faol, Mehnat ta'tilida…): лотинчаси доим тайёр, файлдан ўқилмайди.
 
 Фақат сарлавҳасида «лотин» сўзи бор устунлар ўқилади: «Исм (лотин)» = «ism_lotin» = «Ism lotincha». Қолганлари
@@ -155,11 +156,6 @@ def read_rows(uploaded_file):
         if any(_cell_text(cell) for cell in row):
             return index + 1, [_cell_text(cell) for cell in row], rows[index + 1:]
     raise LatinImportError('Файл бўш.')
-
-
-def stored_text(obj, field):
-    """Базадаги қиймат (бўшлиқлари йиғилган) — шаблон учун."""
-    return ' '.join(str(getattr(obj, field, '') or '').split()) if obj is not None else ''
 
 
 class LatinImport:
@@ -367,18 +363,19 @@ KEY_FILL = PatternFill('solid', fgColor='B91C1C')
 GUIDE_LINES = (
     ('Лотин алифбосидаги ёзувни киритиш', True),
     ('', False),
-    ('1. «Ходимлар» варағида: «Табель рақами» ва лотинча устунлар («Исм (лотин)», «Фамилия (лотин)» …).', False),
-    ('2. Ходим табель рақами бўйича топилади (у ноёб): «Табель рақами» устунини ўзгартирманг.', False),
+    ('1. «Ходимлар» варағига ҳар бир қаторга битта ходим: «Табель рақами» ва лотинча устунлар («Исм (лотин)», «Фамилия (лотин)» …).', False),
+    ('2. «Табель рақами» — базадаги ходимнинг табель рақами (ноёб): импорт ходимни шу бўйича топади. Қаторлар тартиби ва сони исталганча.', False),
     ('3. Лотинча устунларни янги лотин алифбосида тўлдиринг (Ö ö, Ğ ğ, Ş ş, Ç ç). Эски ёзув (oʻ, gʻ, sh, ch) ҳам бўлади — ўзи ўтказилади.', False),
     ('4. Бўш катак — ўзгармайди. Кирилл ҳарфли қиймат — хато. Кириллча маълумот импортда ўзгармайди.', False),
     ('5. Цех, бўлим, тоифа ва иш тартиби бир нечта ходимга умумий: улар ҳамма қаторларда бир хил ёзилсин ёки фақат биттасида ёзилсин.', False),
-    ('6. Сайтда «Excelдан тўлиқ импорт» → «Файлни текшириш» → «Импортни бошлаш».', False),
+    ('6. Бир табель рақами файлда икки марта бўлмасин. Базада йўқ табель рақами ўтказиб юборилади (рўйхати кўрсатилади).', False),
+    ('7. Сайтда «Excelдан тўлиқ импорт» → «Файлни текшириш» → «Импортни бошлаш».', False),
 )
 
 
 def build_latin_template():
-    """Ҳамма ходимлар: табель рақами ва аввал киритилган лотинча ёзуви (бўлмаса — бўш). Кириллча устунлар йўқ,
-    лотинча ёзув автоматик ўгириб тўлдирилмайди."""
+    """Бўш жадвал: «Табель рақами» ва лотинча устунлар сарлавҳалари. Қаторларни фойдаланувчи ўзи тўлдиради (базадаги
+    исталган ходимнинг табель рақами билан); устунлар матн форматида — «005400» нинг бошидаги 0 йўқолмайди."""
     workbook = Workbook()
     sheet = workbook.active
     sheet.title = SHEET_NAMES[0]
@@ -393,17 +390,6 @@ def build_latin_template():
         dimension.number_format = '@'   # матн: «4-5» ёки «005400» сана/сонга айланиб қолмасин
     sheet.row_dimensions[1].height = 32
     sheet.freeze_panes = 'B2'
-
-    employees = Employee.objects.filter(is_deleted=False).select_related(
-        'department', 'section', 'position_category', 'employee_category', 'work_schedule',
-    ).order_by('department__sort_order', 'department__name', 'section__name', 'last_name', 'first_name', 'tabel_number')
-    for employee in employees.iterator(chunk_size=1000):
-        sheet.append([employee.tabel_number] + [
-            stored_text(LatinImport._target(employee, field), f'{field.field}_latin') or None   # бўш катак, '' эмас
-            for field in LATIN_FIELDS
-        ])
-    for row in sheet.iter_rows(min_row=2, max_col=1):
-        row[0].number_format = '@'   # табель — матн: бошидаги 0 сақланади
 
     guide = workbook.create_sheet(GUIDE_SHEET_TITLE)
     guide.column_dimensions['A'].width = 130
