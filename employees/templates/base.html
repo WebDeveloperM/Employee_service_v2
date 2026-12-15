@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="uz-Cyrl">
+<html lang="{% if ui_lang == 'latn' %}uz-Latn{% else %}uz-Cyrl{% endif %}">
 
 <head>
     <meta charset="UTF-8">
@@ -11,6 +11,12 @@
     {# XLSX (950 КБ) фақат Excel импорт/экспортда юкланади (loadXlsx), IMask — фақат ходим формаларида. #}
     <link rel="stylesheet" href="{% asset 'vendor/fonts/fonts.css' %}">
     <link rel="stylesheet" href="{% asset 'vendor/fontawesome/css/all.min.css' %}">
+    {# Сайт тили: «Özbek (lotin)» танланса, latin.js матнни янги лотин алифбосига ўгиради (луғат — базадаги лотинча номлар). #}
+    {% if latin_overrides %}{{ latin_overrides|json_script:"latin-overrides" }}{% endif %}
+    {% if latin_page_overrides %}{{ latin_page_overrides|json_script:"latin-page-overrides" }}{% endif %}
+    <script src="{% asset 'app/latin.js' %}"></script>
+    {# Тармоқ узилганда ва сервер JSON бермаганда браузер берадиган инглизча хато матни — ўзбекчага. #}
+    <script src="{% asset 'app/browser_errors.js' %}"></script>
     <style>
         :root {
             /* Сайт палитраси (Refleksiv portfolio намунасидан): қоронғи сайдбар, асосий ранг #4154f1,
@@ -282,6 +288,16 @@
                     </div>
 
                     <div class="flex items-center gap-3">
+                        <label class="relative inline-flex items-center" title="Сайт тили">
+                            <i class="fas fa-language pointer-events-none absolute left-3 text-slate-400"></i>
+                            {# Тил номлари ҳар доим ўз ёзувида (data-no-translit): «Ўзбек (кирилл)» лотин тилида ҳам ўгирилмайди. #}
+                            <select id="uiLanguageSelect" onchange="Latin.setLanguage(this.value)" aria-label="Сайт тили"
+                                class="h-11 cursor-pointer appearance-none rounded-2xl border border-slate-200 bg-white pl-9 pr-9 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 focus:border-[var(--primary)] focus:outline-none">
+                                <option value="cyrl" data-no-translit {% if ui_lang != 'latn' %}selected{% endif %}>Ўзбек (кирилл)</option>
+                                <option value="latn" data-no-translit {% if ui_lang == 'latn' %}selected{% endif %}>Özbek (lotin)</option>
+                            </select>
+                            <i class="fas fa-chevron-down pointer-events-none absolute right-3 text-xs text-slate-400"></i>
+                        </label>
                         <a href="/profile/edit/" 
                            class="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm hover:bg-slate-50 transition">
                             <div class="hidden text-right sm:block">
@@ -387,35 +403,17 @@
             password: 'Парол', password_confirm: 'Парол (такрор)', base_image: 'Фотосурат',
             special_clothing_size: 'Махсус кийим', clothe_size: 'Кийим', shoe_size: 'Оёқ кийим',
             jacket_size: 'Куртка', tshirt_size: 'Футболка', role: 'Рол', username: 'Логин',
+            first_name_latin: 'Исм (лотин)', last_name_latin: 'Фамилия (лотин)', surname_latin: 'Отасининг исми (лотин)',
+            position_latin: 'Лавозим (лотин)', name_latin: 'Номи (лотин)', boss_full_name_latin: 'Цех раҳбари (лотин)',
         };
         const API_MESSAGE_KEYS = ['message', 'detail', 'error'];   // шу калитлардаги матн биринчи ўринда
         const API_SKIPPED_KEYS = new Set(['success', 'non_field_errors', 'errors']);
 
-        // DRF нинг инглизча стандарт хабарлари — ўзбекчага.
-        function translateApiMessage(text) {
-            const rules = [
-                [/^This field is required\.?$/i, 'Бу майдонни тўлдириш мажбурий'],
-                [/^This field may not be (blank|null)\.?$/i, 'Бу майдонни тўлдириш мажбурий'],
-                [/^A valid integer is required\.?$/i, 'Бутун сон киритинг'],
-                [/^A valid number is required\.?$/i, 'Сон киритинг'],
-                [/^Enter a valid email address\.?$/i, 'Тўғри электрон почта манзилини киритинг'],
-                [/^Date has wrong format\./i, 'Сана нотўғри форматда киритилган (кк/оо/йййй)'],
-                [/^Invalid pk .* object does not exist\.?$/i, 'Танланган қиймат топилмади'],
-                [/^Upload a valid image/i, 'Тўғри тасвир файлини юкланг'],
-                [/^Ensure this field has no more than (\d+) characters\.?$/i, (match, count) => `Максимал узунлик — ${count} белги`],
-            ];
-            for (const [pattern, replacement] of rules) {
-                if (pattern.test(text)) {
-                    return typeof replacement === 'function' ? text.replace(pattern, replacement) : replacement;
-                }
-            }
-            return text;
-        }
-
         // Хато бўлмаса бўш матн қайтаради (чақирувчи ўз матнини қўяди). Энг кўпи билан 4 та қатор.
+        // DRF нинг инглизча стандарт хабарларини сервер ўзи ўзбекчага ўгириб юборади (employees/drf_messages.py).
         function extractApiErrorMessage(data) {
             if (typeof data === 'string') {
-                return translateApiMessage(data.trim());
+                return data.trim();
             }
             if (!data || typeof data !== 'object') {
                 return '';
@@ -434,7 +432,7 @@
                     Object.entries(value).forEach(([childKey, childValue]) => collect(childValue, API_SKIPPED_KEYS.has(childKey) ? key : childKey));
                     return;
                 }
-                const text = translateApiMessage(String(value).trim());
+                const text = String(value).trim();
                 const label = API_FIELD_LABELS[key];
                 // «Бўлим: Бўлим танланган цехга…» каби такрорни олдини оламиз.
                 lines.push(label && !text.toLowerCase().startsWith(label.toLowerCase()) ? `${label}: ${text}` : text);
@@ -482,6 +480,7 @@
             } catch (error) {
                 data = null;
             }
+            window.Latin?.collect(data);   // лотин тилида: жавобдаги лотинча номлар (first_name_latin, …) луғатга тушади
 
             if (!response.ok) {
                 const message = extractApiErrorMessage(data) || 'Сўров бажарилмади';

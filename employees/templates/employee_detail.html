@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load assets %}
+{% load assets latin_tags %}
 
 {# IMask (телефон ва сана маскаси) — фақат ходим формаларида керак; defer: DOMContentLoaded дан олдин тайёр бўлади. #}
 {% block extra_head %}<script src="{% asset 'vendor/imask/imask.min.js' %}" defer></script>{% endblock %}
@@ -39,7 +39,8 @@
         </div>
     </div>
 
-    <form id="employeePageForm" onsubmit="saveEmployeePage(event)" class="space-y-6">
+    {# Кўриш режимида майдонлар ўчирилган ва серверга юборилмайди: лотин тилида уларнинг қиймати ҳам ўгирилади (latin.js). #}
+    <form id="employeePageForm" onsubmit="saveEmployeePage(event)" class="space-y-6" {% if page_mode == 'view' %}data-translit-values{% endif %}>
         <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
             <div class="panel-card rounded-[28px] p-6">
                 <div class="mb-5 flex items-start gap-4">
@@ -84,7 +85,7 @@
                     </div>
                     <div>
                         <label class="mb-2 block text-sm font-bold text-slate-700">Туғилган сана</label>
-                        <input type="text" id="date_of_birth" value="{{ employee.date_of_birth|date:'d/m/Y'|default_if_none:'' }}" class="table-filter" placeholder="dd/mm/yyyy" inputmode="numeric" {% if page_mode == 'view' or can_edit_sizes_only %}disabled{% endif %}>
+                        <input type="text" id="date_of_birth" value="{{ employee.date_of_birth|date:'d/m/Y'|default_if_none:'' }}" class="table-filter" placeholder="кк/оо/йййй" inputmode="numeric" {% if page_mode == 'view' or can_edit_sizes_only %}disabled{% endif %}>
                     </div>
                     <div>
                         <label class="mb-2 block text-sm font-bold text-slate-700">Телефон 1</label>
@@ -127,6 +128,34 @@
                         </div>
                     </div>
                 </div>
+
+                {% if not can_edit_sizes_only %}
+                <div class="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
+                    <h4 class="mb-2 text-sm font-bold uppercase tracking-wider text-slate-700"><i class="fas fa-language mr-2 text-[var(--info)]"></i>Лотин алифбосида</h4>
+                    <p class="text-sm text-slate-500">
+                        Сайтнинг «Özbek (lotin)» тили учун, янги алифбода (Ö ö, Ğ ğ, Ş ş, Ç ç). Бўш қолса, кириллчадан автоматик
+                        ўгирилгани кўрсатилади (майдондаги кулранг ёзув). Эски ёзув (oʻ, gʻ, sh, ch) сақлашда янги алифбога ўтказилади.
+                    </p>
+                    <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <div>
+                            <label class="mb-2 block text-sm font-bold text-slate-700">Исм</label>
+                            <input type="text" id="first_name_latin" value="{{ employee.first_name_latin }}" placeholder="{{ employee.first_name|to_latin }}" class="table-filter" autocomplete="off">
+                        </div>
+                        <div>
+                            <label class="mb-2 block text-sm font-bold text-slate-700">Фамилия</label>
+                            <input type="text" id="last_name_latin" value="{{ employee.last_name_latin }}" placeholder="{{ employee.last_name|to_latin }}" class="table-filter" autocomplete="off">
+                        </div>
+                        <div>
+                            <label class="mb-2 block text-sm font-bold text-slate-700">Отасининг исми</label>
+                            <input type="text" id="surname_latin" value="{{ employee.surname_latin }}" placeholder="{{ employee.surname|to_latin }}" class="table-filter" autocomplete="off">
+                        </div>
+                        <div>
+                            <label class="mb-2 block text-sm font-bold text-slate-700">Лавозим</label>
+                            <input type="text" id="position_latin" value="{{ employee.position_latin }}" placeholder="{{ employee.position|to_latin }}" class="table-filter" autocomplete="off">
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
 
                
                 {% endif %}
@@ -189,7 +218,7 @@
                     </div>
                     <div>
                         <label class="mb-2 block text-sm font-bold text-slate-700">Ишга қабул қилинган сана</label>
-                        <input type="text" id="date_of_employment" value="{{ employee.date_of_employment|date:'d/m/Y' }}" class="table-filter" placeholder="dd/mm/yyyy" inputmode="numeric" {% if page_mode == 'view' or can_edit_sizes_only %}disabled{% endif %}>
+                        <input type="text" id="date_of_employment" value="{{ employee.date_of_employment|date:'d/m/Y' }}" class="table-filter" placeholder="кк/оо/йййй" inputmode="numeric" {% if page_mode == 'view' or can_edit_sizes_only %}disabled{% endif %}>
                     </div>
                     <div>
                         <div class="mb-2 flex h-8 items-center"><label class="block text-sm font-bold text-slate-700">Ҳолати</label></div>
@@ -640,7 +669,9 @@
 
         const departmentId = departmentSelect.value;
         const selectedDepartmentOption = departmentSelect.options[departmentSelect.selectedIndex];
-        bossField.value = departmentId ? (selectedDepartmentOption?.dataset?.bossFullName || '') : '';
+        const bossName = departmentId ? (selectedDepartmentOption?.dataset?.bossFullName || '') : '';
+        // Кўриш режимида майдон фақат кўрсатиш учун (серверга юборилмайди): лотин тилида ўгирилади. Таҳрирлашда — кириллча.
+        bossField.value = pageMode === 'view' && window.Latin ? Latin.text(bossName) : bossName;
 
         if (!window._allSectionOptions) {
             window._allSectionOptions = Array.from(sectionSelect.querySelectorAll('option[data-department-id]')).map(opt => ({
@@ -956,6 +987,7 @@
             if (!response.ok) {
                 throw new Error(extractApiErrorMessage(payload) || 'Ходимлар рўйхатини олиб бўлмади');
             }
+            window.Latin?.collect(payload);   // лотин тилида: ходимларнинг лотинча исми ва лавозими
             replacementCandidates = payload.data || [];
             document.getElementById('replacementDepartment').textContent = payload.department ? `Цех: ${payload.department.name}` : '';
             renderReplacementList(payload.truncated);
@@ -972,7 +1004,7 @@
             return tabel === query ? 0 : tabel.startsWith(query) ? 1 : 2;
         };
         const visible = replacementCandidates
-            .filter(person => !query || String(person.tabel_number || '').toLowerCase().includes(query) || String(person.full_name || '').toLowerCase().includes(query))
+            .filter(person => !query || [person.tabel_number, person.full_name, person.full_name_latin].some(value => String(value || '').toLowerCase().includes(query)))
             .sort((a, b) => (query ? rank(a) - rank(b) : 0));
         document.getElementById('replacementCount').textContent = replacementCandidates.length
             ? `Цехда ${replacementCandidates.length} та ходим${query ? ` · топилди: ${visible.length}` : ''}${truncated === true ? ' · рўйхат қисқартирилган, қидирув ишлатинг' : ''}`
@@ -1061,6 +1093,13 @@
         const formData = new FormData();
         ['first_name', 'last_name', 'surname', 'tabel_number', 'gender', 'date_of_birth', 'position', 'grade', 'boss_full_name', 'special_clothing_size', 'shoe_size', 'jacket_size', 'tshirt_size', 'date_of_employment', 'work_schedule_id', 'position_category_id', 'employee_category_id', 'phone_number_1', 'phone_number_2', 'login'].forEach(id => {
             formData.append(id, document.getElementById(id).value);
+        });
+        // Лотинча майдонлар (фақат таҳрирлаш саҳифасида бор): бўш — автоматик ўгириш.
+        ['first_name_latin', 'last_name_latin', 'surname_latin', 'position_latin'].forEach(id => {
+            const field = document.getElementById(id);
+            if (field) {
+                formData.append(id, field.value);
+            }
         });
         const adminClotheInput = document.getElementById('clothe_size_admin');
         if (adminClotheInput) {

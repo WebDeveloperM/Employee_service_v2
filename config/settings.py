@@ -148,6 +148,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'employees.context_processors.ui_language',
             ],
         },
     },
@@ -194,6 +195,8 @@ LANGUAGE_CODE = 'en-us'
 TIME_ZONE = os.environ.get('EMPLOYEE_SERVICE_TIME_ZONE', 'Asia/Tashkent')
 USE_I18N = True
 USE_TZ = True
+# Numeric dates in the admin panel instead of English month names (config/formats/en/formats.py).
+FORMAT_MODULE_PATH = ['config.formats']
 
 FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 DATA_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024
@@ -219,18 +222,21 @@ LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/login/'
 
 JAZZMIN_SETTINGS = {
-    'site_title': 'Employee Service Admin',
-    'site_header': 'Employee Service',
-    'site_brand': 'Employee Service',
+    'site_title': 'Ходимлар хизмати — бошқарув',
+    'site_header': 'Ходимлар хизмати',
+    'site_brand': 'Ходимлар хизмати',
     'site_logo_classes': 'img-circle',
-    'welcome_sign': 'Employee Service admin panel',
-    'copyright': 'TB + Employee Service',
+    'welcome_sign': 'Ходимлар хизмати бошқарув панели',
+    'copyright': 'TB + Ходимлар хизмати',
     'search_model': ['auth.User', 'employees.Employee', 'employees.UserProfile'],
     'show_sidebar': True,
     'navigation_expanded': True,
     'hide_apps': [],
     'hide_models': [],
     'order_with_respect_to': ['auth', 'employees'],
+    # Model and field names are in Uzbek Cyrillic; with «Özbek (lotin)» chosen on the site (es_lang cookie)
+    # latin.js transliterates them here too. Django's own admin texts stay English (no Uzbek Cyrillic locale).
+    'custom_js': 'app/latin.js',
     'icons': {
         'auth': 'fas fa-users-cog',
         'auth.user': 'fas fa-user',
@@ -267,6 +273,11 @@ REST_FRAMEWORK = {
     ),
     'DEFAULT_PERMISSION_CLASSES': (
         'employees.permissions.ServiceApiAuthenticatedPermission',
+    ),
+    # JSON as before; for browser requests DRF's English error messages become Uzbek (employees/drf_messages.py).
+    'DEFAULT_RENDERER_CLASSES': (
+        'employees.drf_messages.UzbekErrorsJSONRenderer',
+        'rest_framework.renderers.BrowsableAPIRenderer',
     ),
     # nginx appends the real client address to X-Forwarded-For: the throttles key on it, not on nginx's IP.
     'NUM_PROXIES': int(os.environ.get('NUM_PROXIES', '1')),

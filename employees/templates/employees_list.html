@@ -8,6 +8,11 @@
     <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <h2 class="font-display text-2xl font-bold text-slate-900">Ходимлар рўйхати</h2>
         <div class="flex flex-wrap gap-2">
+            <button id="openLatinImportModalButton" onclick="openLatinImportModal()"
+                class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
+                <i class="fas fa-language text-violet-600"></i>
+                Excelдан тўлиқ импорт
+            </button>
             <button id="openImportModalButton" onclick="openImportModal()"
                 class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
                 <i class="fas fa-file-import text-blue-600"></i>
@@ -201,7 +206,7 @@
     <div class="panel-card max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-[28px] p-6 sm:p-7">
         <div class="flex items-start justify-between gap-4">
             <div>
-                <p class="text-xs font-bold uppercase tracking-[0.24em] text-blue-600">Excel import</p>
+                <p class="text-xs font-bold uppercase tracking-[0.24em] text-blue-600">Excel импорти</p>
                 <h3 class="mt-2 font-display text-2xl font-bold text-slate-900">Excel орқали ходимларни импорт қилиш</h3>
                 <p class="mt-2 max-w-2xl text-sm text-slate-500">
                     Шаблонни юклаб олинг, ходимларни унга киритинг ва файлни юкланг. Импортдан олдин файл тўлиқ
@@ -250,7 +255,8 @@
                                 {% for column in import_columns %}
                                 <tr>
                                     <td class="whitespace-nowrap py-2 pr-4 font-semibold {% if column.required %}text-red-700{% else %}text-slate-800{% endif %}">
-                                        {{ column.header }}{% if column.required %} *{% endif %}
+                                        {# Excel даги сарлавҳа айнан шундай ёзилади: лотин тилида ҳам ўгирилмайди. #}
+                                        <span data-no-translit>{{ column.header }}</span>{% if column.required %} *{% endif %}
                                     </td>
                                     <td class="py-2 pr-4 text-slate-600">{{ column.hint|default:"—" }}</td>
                                     <td class="whitespace-nowrap py-2 font-mono text-xs text-slate-500">{{ column.example }}</td>
@@ -316,12 +322,129 @@
 {{ import_tabel_headers|json_script:"import-tabel-headers" }}
 
 
+<div id="latinImportModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm"
+    onclick="if(event.target===this)closeLatinImportModal()">
+    <div class="panel-card max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-[28px] p-6 sm:p-7">
+        <div class="flex items-start justify-between gap-4">
+            <div>
+                <p class="text-xs font-bold uppercase tracking-[0.24em] text-violet-600">Лотин алифбоси</p>
+                <h3 class="mt-2 font-display text-2xl font-bold text-slate-900">Excelдан тўлиқ импорт</h3>
+                <p class="mt-2 max-w-2xl text-sm text-slate-500">
+                    Ходимлар табель рақами бўйича топилади ва уларнинг маълумотлари янги лотин алифбосида
+                    (<span data-no-translit>Ö ö, Ğ ğ, Ş ş, Ç ç</span>) сақланади. Сайт «Özbek (lotin)» тилида шу ёзувларни кўрсатади,
+                    кириллча маълумотлар ўзгармайди. Аввал файл текширилади: битта хато бўлса ҳам, ҳеч нарса сақланмайди.
+                </p>
+            </div>
+            <button onclick="closeLatinImportModal()"
+                class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-slate-200 text-slate-500 hover:bg-slate-50">
+                <i class="fas fa-xmark"></i>
+            </button>
+        </div>
+
+        <div class="mt-6 space-y-4">
+            <div class="rounded-[24px] border border-slate-200 bg-slate-50/60 p-5">
+                <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <p class="text-xs font-bold uppercase tracking-[0.2em] text-slate-500">1-қадам</p>
+                        <h4 class="mt-1 text-base font-bold text-slate-900">Тўлдирилган шаблонни юклаб олинг</h4>
+                        <p class="mt-1 text-sm text-slate-500">
+                            Шаблонда барча ходимлар бор. Лотинча ёзуви ҳали киритилмаганлари кириллчадан автоматик ўгириб
+                            ёзилган — фақат хатоларини тузатинг (масалан, <span class="font-mono" data-no-translit>ALIŞEROVIÇ → ALIŞER ÖĞLI</span>).
+                        </p>
+                    </div>
+                    <a id="latinImportTemplateLink" href="/api/template/employees/import-latin/template/"
+                        class="inline-flex shrink-0 items-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white hover:bg-emerald-700">
+                        <i class="fas fa-file-excel"></i>
+                        Шаблонни юклаб олиш
+                    </a>
+                </div>
+
+                <details class="mt-4 rounded-2xl bg-white ring-1 ring-slate-100" open>
+                    <summary class="cursor-pointer select-none px-4 py-3 text-sm font-bold text-slate-700">
+                        Excel даги устунлар
+                        <span class="font-semibold text-slate-400">— қизили мажбурий, қолганлари ихтиёрий</span>
+                    </summary>
+                    <div class="overflow-x-auto px-4 pb-4">
+                        <table class="min-w-full text-sm">
+                            <thead class="text-left text-xs font-bold uppercase tracking-[0.12em] text-slate-500">
+                                <tr>
+                                    <th class="py-2 pr-4">Устун номи</th>
+                                    <th class="py-2">Нима ёзилади</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                {% for column in latin_columns %}
+                                <tr>
+                                    <td class="whitespace-nowrap py-2 pr-4 font-semibold {% if not column.target %}text-red-700{% else %}text-slate-800{% endif %}">
+                                        <span data-no-translit>{{ column.header }}</span>{% if not column.target %} *{% endif %}
+                                    </td>
+                                    <td class="py-2 text-slate-600">{{ column.hint }}</td>
+                                </tr>
+                                {% endfor %}
+                                <tr>
+                                    <td class="whitespace-nowrap py-2 pr-4 font-semibold text-slate-400">
+                                        <span data-no-translit>{{ latin_automatic_headers|join:", " }}</span>
+                                    </td>
+                                    <td class="py-2 text-slate-500">Керак эмас: лотинчага доим автоматик ўгирилади (<span data-no-translit>Эркак</span> → Erkak, <span data-no-translit>Фаол</span> → Faol). Файлда бўлса ҳам ўқилмайди.</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
+            </div>
+
+            <div class="rounded-[24px] border border-slate-200 bg-white p-5">
+                <p class="text-xs font-bold uppercase tracking-[0.2em] text-slate-500">2-қадам</p>
+                <h4 class="mt-1 text-base font-bold text-slate-900">Тўлдирилган файлни танланг</h4>
+                <input id="latinImportInput" type="file" accept=".xlsx" onchange="resetLatinImport()"
+                    class="mt-4 block w-full rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-4 text-sm font-semibold text-slate-600 file:mr-3 file:rounded-xl file:border-0 file:bg-blue-600 file:px-4 file:py-2 file:text-sm file:font-bold file:text-white hover:file:bg-blue-700">
+                <ul class="mt-4 grid gap-2 text-sm text-slate-600 sm:grid-cols-2">
+                    <li class="rounded-2xl bg-slate-50 px-4 py-3">
+                        Сарлавҳалар кирилл ёки лотинда бўлиши мумкин: <span data-no-translit>«Бўлим», «Bölim», «Bo'lim»</span> — бир хил устун.
+                    </li>
+                    <li class="rounded-2xl bg-slate-50 px-4 py-3">
+                        Бўш катак ва файлда йўқ устун — ўзгармайди. Ортиқча устунлар (№, сана ва ҳ.к.) ўтказиб юборилади.
+                    </li>
+                    <li class="rounded-2xl bg-slate-50 px-4 py-3">
+                        Қийматда кирилл ҳарфи бўлса — хато: файл лотин алифбосида бўлиши керак.
+                    </li>
+                    <li class="rounded-2xl bg-slate-50 px-4 py-3">
+                        Эски ёзув (<span data-no-translit>oʻ, gʻ, sh, ch</span>) янги алифбога (<span data-no-translit>ö, ğ, ş, ç</span>) автоматик ўтказилади.
+                    </li>
+                </ul>
+            </div>
+
+            <div class="rounded-[24px] border border-slate-200 bg-white p-5">
+                <p class="text-xs font-bold uppercase tracking-[0.2em] text-slate-500">3-қадам</p>
+                <h4 class="mt-1 text-base font-bold text-slate-900">Текширинг ва импорт қилинг</h4>
+                <p class="mt-1 text-sm text-slate-500">
+                    Аввал файл текширилади: нечта ёзув ўзгариши, топилмаган табель рақамлари ва хатолар кўрсатилади.
+                    Сўнг «Импортни бошлаш» тугмасини босинг.
+                </p>
+                <div class="mt-4 flex flex-wrap gap-3">
+                    <button id="latinImportCheckButton" onclick="submitLatinImport(true)"
+                        class="inline-flex items-center gap-2 rounded-2xl bg-[var(--info)] px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-500/20">
+                        <i class="fas fa-list-check"></i>
+                        Файлни текшириш
+                    </button>
+                    <button onclick="closeLatinImportModal()"
+                        class="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-600">
+                        Бекор қилиш
+                    </button>
+                </div>
+                <div id="latinImportResult" class="mt-5 hidden rounded-[24px] border border-slate-200 bg-slate-50 p-4"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
 <div id="phoneImportModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm"
     onclick="if(event.target===this)closePhoneImportModal()">
     <div class="panel-card max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[28px] p-6 sm:p-7">
         <div class="flex items-start justify-between gap-4">
             <div>
-                <p class="text-xs font-bold uppercase tracking-[0.24em] text-violet-600">Excel import</p>
+                <p class="text-xs font-bold uppercase tracking-[0.24em] text-violet-600">Excel импорти</p>
                 <h3 class="mt-2 font-display text-2xl font-bold text-slate-900">Телефон рақамлари импорти</h3>
                 <p class="mt-2 max-w-xl text-sm text-slate-500">
                     Excel файлни юкланг. Ходимлар табель рақами бўйича топилади — Телефон 1 ва Туғилган сана янгиланади.
@@ -620,7 +743,8 @@
 
         // Қидирувда тугун ўзи ёки авлодларидан бири мос келса кўринади; мос келган тугуннинг барча авлодлари кўрсатилади.
         const prune = (node, ancestorMatched) => {
-            const matched = ancestorMatched || String(node.name || '').toLowerCase().includes(searchValue);
+            // Лотин тилида кўринган ном (Latin.text) бўйича ҳам: «Sex» деб ёзилса «Цех» топилади.
+            const matched = ancestorMatched || [node.name, window.Latin?.text(node.name)].some(name => String(name || '').toLowerCase().includes(searchValue));
             const children = node.children.map(child => prune(child, matched)).filter(Boolean);
             return !searchValue || matched || children.length ? { ...node, children } : null;
         };
@@ -1167,6 +1291,150 @@
         })), [8, 16, 26, 100], 'Хатолар', `импорт_хатолари_${importStamp()}.xlsx`);
     }
 
+    // ── Excelдан тўлиқ импорт (лотинча номлар) ─────────────────────────────────────────────────────────────
+    // Файл серверда ўқилади (employees/latin_import.py): аввал текширув (dry_run, ҳеч нарса сақланмайди), сўнг импорт.
+    // Фақат номлар ёзилади (пароль хешлаш йўқ), шунинг учун бутун файл битта сўровда юборилади.
+    const LATIN_CHANGE_LABELS = {
+        employee: 'ходимлар', department: 'цехлар', section: 'бўлимлар',
+        position_category: 'лавозим тоифалари', employee_category: 'ходимлар тоифалари', work_schedule: 'иш тартиблари',
+    };
+    let latinImportInProgress = false;
+
+    function openLatinImportModal() {
+        const modal = document.getElementById('latinImportModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        hideLatinImportResult();
+    }
+
+    function closeLatinImportModal() {
+        const modal = document.getElementById('latinImportModal');
+        if (modal.classList.contains('hidden')) {
+            return;
+        }
+        if (latinImportInProgress) {
+            showToast('Импорт тугашини кутинг.', 'info');
+            return;
+        }
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        hideLatinImportResult();
+    }
+
+    function hideLatinImportResult() {
+        const container = document.getElementById('latinImportResult');
+        container.classList.add('hidden');
+        container.innerHTML = '';
+    }
+
+    // Файл алмаштирилса, олдинги текширув эскиради.
+    function resetLatinImport() {
+        if (!latinImportInProgress) {
+            hideLatinImportResult();
+        }
+    }
+
+    function latinChangesTotal(changes) {
+        return Object.values(changes || {}).reduce((sum, count) => sum + Number(count || 0), 0);
+    }
+
+    function latinChangesText(changes) {
+        return Object.entries(LATIN_CHANGE_LABELS)
+            .filter(([key]) => changes?.[key])
+            .map(([key, label]) => `${label} — ${changes[key]}`)
+            .join(', ');
+    }
+
+    async function submitLatinImport(dryRun) {
+        const input = document.getElementById('latinImportInput');
+        const file = input.files?.[0];
+        if (!file) {
+            showToast('Импорт учун Excel файлни танланг.', 'info');
+            return;
+        }
+        if (latinImportInProgress) {
+            return;
+        }
+
+        const button = document.getElementById(dryRun ? 'latinImportCheckButton' : 'latinImportStartButton');
+        const formData = new FormData();
+        formData.append('excel_file', file);
+        formData.append('dry_run', dryRun ? 'true' : 'false');
+
+        latinImportInProgress = true;
+        setLoading(button, true, dryRun ? 'Текширилмоқда...' : 'Импорт қилинмоқда...');
+        try {
+            const payload = await apiRequest('/template/employees/import-latin/', { method: 'POST', body: formData });
+            renderLatinImportResult(payload, dryRun);
+            if (!dryRun) {
+                input.value = '';
+                showToast(payload.message || 'Импорт якунланди.');
+                await Promise.all([loadDirectoryData(), loadEmployees(currentPage)]);
+            }
+        } catch (error) {
+            if (!error.responseData) {
+                showToast(error.message, 'error');   // apiRequest хатони ўзи кўрсатган; бу — браузердаги хато
+            }
+            renderLatinImportErrors(error.responseData || { message: error.message });
+        } finally {
+            latinImportInProgress = false;
+            setLoading(button, false);
+        }
+    }
+
+    function renderLatinImportResult(payload, dryRun) {
+        const container = document.getElementById('latinImportResult');
+        const total = latinChangesTotal(payload.changes);
+        const notFound = (payload.not_found || []).map(item => `${item.row}-қатор: табель ${item.tabel_number}`);
+        if ((payload.not_found_count || 0) > notFound.length) {
+            notFound.push(`жами ${payload.not_found_count} та`);
+        }
+        const lines = [
+            `Файлдаги қаторлар: ${payload.rows || 0}, топилган ходимлар: ${payload.matched || 0}.`,
+            total
+                ? `${dryRun ? 'Ўзгарадиган' : 'Янгиланган'} ёзувлар: ${latinChangesText(payload.changes)}.`
+                : 'Ўзгариш йўқ: файлдаги қийматлар базадагилар билан бир хил.',
+            payload.converted_old_latin ? `Эски ёзувдан янги алифбога ўтказилган қийматлар: ${payload.converted_old_latin}.` : '',
+        ].filter(Boolean);
+        container.className = 'mt-5 rounded-[24px] border border-emerald-200 bg-emerald-50 p-4';
+        container.innerHTML = `
+            <div class="flex items-start gap-3">
+                <div class="mt-0.5 text-lg text-emerald-600"><i class="fas fa-circle-check"></i></div>
+                <div class="min-w-0 flex-1">
+                    <div class="text-sm font-bold text-slate-900">${escapeHtml(payload.message || '')}</div>
+                    ${lines.map(line => `<div class="mt-1 text-sm text-slate-600">${escapeHtml(line)}</div>`).join('')}
+                    ${importListHtml('Бу табель рақамли ходимлар базада топилмади — ўтказиб юборилади:', notFound, 'amber')}
+                    ${importListHtml('Бу устунлар лотинчага автоматик ўгирилади — файлдан ўқилмади:', payload.automatic_columns || [], 'slate')}
+                    ${importListHtml('Танилмаган устунлар — ўтказиб юборилди:', payload.ignored_columns || [], 'slate')}
+                    ${importListHtml('Эътибор беринг:', payload.warnings || [], 'amber')}
+                    ${dryRun && total ? `
+                        <div class="mt-4 flex flex-wrap gap-3">
+                            <button id="latinImportStartButton" onclick="submitLatinImport(false)"
+                                class="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-700">
+                                <i class="fas fa-cloud-arrow-up"></i>
+                                Импортни бошлаш (${escapeHtml(total)} та ёзув)
+                            </button>
+                        </div>` : ''}
+                </div>
+            </div>`;
+        container.classList.remove('hidden');
+    }
+
+    function renderLatinImportErrors(payload) {
+        importReport = { employees: [], errors: Array.isArray(payload?.errors) ? payload.errors : [] };   // «Хатолар рўйхатини юклаб олиш» учун
+        const container = document.getElementById('latinImportResult');
+        container.className = 'mt-5 rounded-[24px] border border-red-200 bg-red-50 p-4';
+        container.innerHTML = `
+            <div class="flex items-start gap-3">
+                <div class="mt-0.5 text-lg text-red-600"><i class="fas fa-circle-exclamation"></i></div>
+                <div class="min-w-0 flex-1">
+                    <div class="text-sm font-bold text-slate-900">Файл импорт қилинмади — ҳеч нарса сақланмади.</div>
+                    ${importErrorsHtml(payload)}
+                </div>
+            </div>`;
+        container.classList.remove('hidden');
+    }
+
     function openPhoneImportModal() {
         document.getElementById('phoneImportModal').classList.remove('hidden');
         document.getElementById('phoneImportModal').classList.add('flex');
@@ -1341,6 +1609,7 @@
         if (e.key === 'Escape') {
             closeImageModal();
             closeImportModal();
+            closeLatinImportModal();
             closePhoneImportModal();
             closeTreeFilterDropdown();
         }

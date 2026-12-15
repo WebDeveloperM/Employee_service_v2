@@ -1175,7 +1175,7 @@ class EmployeeWorkScheduleTests(TestCase):
 
         response = client.patch(url, {'work_schedule_id': str(shift.id)}, format='multipart')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['work_schedule'], {'id': shift.id, 'name': 'Сменада'})
+        self.assertEqual(response.data['work_schedule'], {'id': shift.id, 'name': 'Сменада', 'name_latin': ''})
         self.employee.refresh_from_db()
         self.assertEqual(self.employee.work_schedule_id, shift.id)
 
@@ -1195,7 +1195,7 @@ class EmployeeWorkScheduleTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['work_schedule'], {'id': created['id'], 'name': '2 сменали'})
+        self.assertEqual(response.data['work_schedule'], {'id': created['id'], 'name': '2 сменали', 'name_latin': ''})
 
     def test_unknown_work_schedule_is_rejected(self):
         response = self.api(self.admin).patch(
@@ -1351,7 +1351,7 @@ class PositionCategoryTests(TestCase):
 
         response = client.patch(url, {'position_category_id': str(worker.id)}, format='multipart')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['position_category'], {'id': worker.id, 'name': 'Ишчи'})
+        self.assertEqual(response.data['position_category'], {'id': worker.id, 'name': 'Ишчи', 'name_latin': ''})
         self.employee.refresh_from_db()
         self.assertEqual(self.employee.position_category_id, worker.id)
 
@@ -1519,8 +1519,8 @@ class EmployeeCategoryTests(TestCase):
             url, {'employee_category_id': str(technical.id), 'position_category_id': str(position.id)}, format='multipart',
         )
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['employee_category'], {'id': technical.id, 'name': 'Техник ходимлар'})
-        self.assertEqual(response.data['position_category'], {'id': position.id, 'name': 'Ишчи'})   # иккови бир-бирига халақит бермайди
+        self.assertEqual(response.data['employee_category'], {'id': technical.id, 'name': 'Техник ходимлар', 'name_latin': ''})
+        self.assertEqual(response.data['position_category'], {'id': position.id, 'name': 'Ишчи', 'name_latin': ''})   # иккови бир-бирига халақит бермайди
         self.employee.refresh_from_db()
         self.assertEqual(self.employee.employee_category_id, technical.id)
 

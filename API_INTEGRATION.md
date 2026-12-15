@@ -6,7 +6,7 @@ External integration is read-only. When a request is authenticated with `X-Emplo
 
 ## Timekeeper API (timekeepers are assigned by another system)
 
-The department timekeeper is assigned and removed by **another system** through `PUT`/`DELETE /api/v1/timekeeper-assignments/{department_id}/` (there is no assignment page in employee_service). The same system then reads and updates the employees of **one department** on behalf of its timekeeper through `/api/v1/timekeeper/{timekeeper_tabel}/…`. Both groups work **only with the service key** (no per-timekeeper login or token). Timekeepers never sign in to employee_service: there is no «Табелчи» role or timekeeper page here (removed 2026-11-26), the other system authenticates its users itself (E-IMZO), and an assignment does not depend on or change any employee_service account. Full description: [`API_TIMEKEEPER.md`](API_TIMEKEEPER.md) (Uzbek); Swagger tags `timekeeper-assignments` and `timekeeper`.
+The department timekeeper is assigned and removed by **another system** through `PUT`/`DELETE /api/v1/timekeeper-assignments/{department_id}/` (there is no assignment page in employee_service). The same system then reads and updates the employees of **one department** on behalf of its timekeeper through `/api/v1/timekeeper/{timekeeper_tabel}/…`. Both groups work **only with the service key** (no per-timekeeper login or token). Timekeepers never sign in to employee_service: there is no «Табелчи» role or timekeeper page here (removed 2026-11-26), the other system authenticates its users itself, and an assignment does not depend on or change any employee_service account. Full description: [`API_TIMEKEEPER.md`](API_TIMEKEEPER.md) (Uzbek); Swagger tags `timekeeper-assignments` and `timekeeper`.
 
 ## Documentation URLs
 
@@ -128,6 +128,12 @@ Important employee fields:
 - `base_image`
 - `requires_face_id_checkout`
 - `metadata`
+- `first_name_latin`, `last_name_latin`, `surname_latin`, `position_latin` — optional
+
+Latin spelling (since 2026-12-09): employees, departments (`name_latin`, `boss_full_name_latin`), sections and the
+lookup lists (`name_latin`) also return their names in the new Uzbek Latin alphabet (ö, ğ, ş, ç). An empty value means
+"not entered": ES then transliterates the Cyrillic value itself. The Cyrillic fields are unchanged. Old spellings
+(oʻ, gʻ, sh, ch) sent in a `*_latin` field are stored in the new alphabet; Cyrillic letters there are refused (400).
 
 Notes:
 

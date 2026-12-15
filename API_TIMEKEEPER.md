@@ -21,7 +21,7 @@ Hujjatdagi hamma narsa koddagi holatga mos: har bir manzil, maydon, holat va xat
 
 ## 0. O'zgarishlar (2026-11-26): tabelchi ES'ga login-parol bilan kirmaydi
 
-Tabelchi endi **faqat sizning tizimda** ishlaydi. Uni sizning tizim o'zi tekshiradi (masalan, E-IMZO bilan); ES tabelchining
+Tabelchi endi **faqat sizning tizimda** ishlaydi. Uni sizning tizim o'zi tekshiradi; ES tabelchining
 login-parolini so'ramaydi, bilmaydi va unga ES'ga kirish bermaydi.
 
 | Nima o'zgardi | Avval | Endi |
@@ -40,7 +40,7 @@ tashqari), qolgan xato kodlari, `is_protected` (administrator/HR xodimini tabelc
 1. `has_es_account` ni o'qiyotgan joy bo'lsa — olib tashlang (maydon endi kelmaydi).
 2. `privileged_account` ni qayta ishlash kodi zarar qilmaydi, lekin bu kod endi kelmaydi; foydalanuvchiga «administrator/HR
    tabelchi bo'la olmaydi» deb ko'rsatadigan matn bo'lsa — olib tashlang.
-3. Tabelchi foydalanuvchini **o'zingiz** tekshiring (E-IMZO) va ES'ga faqat **uning o'z** tabel raqamini yuboring (9-bo'lim):
+3. Tabelchi foydalanuvchini **o'zingiz** tekshiring va ES'ga faqat **uning o'z** tabel raqamini yuboring (9-bo'lim):
    ES kimligini tekshirmaydi, faqat u ishlab turgan tabelchi ekanini va sex chegarasini.
 
 ## 1. Bir qarashda
@@ -69,7 +69,7 @@ Tabelchi ishlayapti (sizning tizimda):
 | Savol | Javob beradi |
 |---|---|
 | Qaysi xodim qaysi sexning tabelchisi? | **Sizning tizim** (`PUT`/`DELETE` bilan ES'ga yetkazadi) |
-| Tizimga kirgan foydalanuvchi haqiqatan shu tabelchimi? | **Sizning tizim** (o'z autentifikatsiyasi, masalan E-IMZO) |
+| Tizimga kirgan foydalanuvchi haqiqatan shu tabelchimi? | **Sizning tizim** (o'z autentifikatsiyasi) |
 | Bu tabelchi hozir ishlayaptimi (ES'da tayinlangan va faol xodim)? | **ES** tekshiradi, har so'rovda |
 | Tabelchi qaysi xodimlarga tegishi mumkin va qaysi maydonlarni o'zgartiradi? | **ES** cheklaydi (sex va maydonlar ro'yxati), kalit bo'lsa ham |
 
@@ -648,7 +648,7 @@ curl -sk -X PATCH "$BASE/timekeeper/101/employees/102/" -H "X-Employee-Service-K
   tizimingizga kiradi, sizning serveringiz ES'ga murojaat qiladi. Shuning uchun ES'da CORS sozlash ham kerak emas.
 - **Tabelchini o'zingiz aniqlang.** ES `timekeeper_tabel` ga ishonadi (kalit egasi sifatida): ES tabelchi kimligini
   tekshira olmaydi, faqat u ishlab turgan tabelchi ekanini va sexi chegarasini. Foydalanuvchini to'g'ri autentifikatsiya
-  qilib (masalan, E-IMZO bilan), **uning o'z** tabel raqamini yuborish — sizning mas'uliyatingiz. Foydalanuvchidan
+  qilib, **uning o'z** tabel raqamini yuborish — sizning mas'uliyatingiz. Foydalanuvchidan
   (brauzerdan) kelgan tabel raqamini hech qachon qabul qilmang: uni foydalanuvchining hisobidan oling.
 - **Ruxsatlar ES tomonida ham cheklangan:** kalit bilan ham tabelchi nomidan faqat uning sexi va 5.1-bo'limdagi maydonlar o'zgaradi.
 - **Idempotent** so'rovlarni (`PUT`, `DELETE`, `PATCH`, `GET`) tarmoq xatosida qayta yuborish xavfsiz. «So'nggi yozgan g'olib»:

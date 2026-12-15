@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 
-{% block title %}Штат бирлиги ва лавозим - Сервис сотрудников{% endblock %}
+{% block title %}Штат бирлиги ва лавозим - Ходимлар хизмати{% endblock %}
 
 {% block content %}
 <div class="space-y-6">
@@ -546,7 +546,8 @@
     function renderTree() {
         const container = document.getElementById('staffTree');
         const term = staffState.treeFilter.trim().toLowerCase();
-        const matches = function (node) { return node.name.toLowerCase().includes(term); };
+        // Лотин тилида кўринган ном (Latin.text) бўйича ҳам қидирилади.
+        const matches = function (node) { return [node.name, window.Latin ? Latin.text(node.name) : ''].some(function (name) { return String(name || '').toLowerCase().includes(term); }); };
         const subtreeMatches = function (node) { return matches(node) || (node.children || []).some(subtreeMatches); };
         const rows = [];
 

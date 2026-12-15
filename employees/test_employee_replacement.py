@@ -244,7 +244,7 @@ class ReplacementCandidatesTests(ReplacementTestBase):
         self.assertFalse(body['truncated'])
         item = next(entry for entry in body['data'] if entry['id'] == self.sub.pk)
         self.assertEqual((item['tabel_number'], item['full_name'], item['position']), ('102', str(self.sub), 'Фаррош'))
-        self.assertEqual(set(item), {'id', 'full_name', 'tabel_number', 'position', 'section_name', 'base_image_url', 'base_image_thumb_url'})   # шахсий маълумот йўқ (превью — ўша фотонинг кичик нусхаси)
+        self.assertEqual(set(item), {'id', 'full_name', 'full_name_latin', 'tabel_number', 'position', 'position_latin', 'section_name', 'base_image_url', 'base_image_thumb_url'})   # шахсий маълумот йўқ (превью — ўша фотонинг кичик нусхаси; *_latin — исм ва лавозимнинг лотинчаси)
 
     def test_reports_the_current_substitute(self):
         self.assertIsNone(self.api.get(CANDIDATES.format(self.absent.pk)).json()['current'])

@@ -362,7 +362,7 @@ class ImportModalPageTests(TestCase):
         modal = html[html.index('id="importModal"'):html.index('id="phoneImportModal"')]
         for column in IMPORT_COLUMNS:
             self.assertIn(column.header, modal)
-        self.assertIn(f'{COLUMN_LABELS["tabel_number"]} *', modal)
+        self.assertIn(f'<span data-no-translit>{COLUMN_LABELS["tabel_number"]}</span> *', modal)   # сарлавҳа лотин тилида ҳам ўгирилмайди
 
     def test_the_page_checks_first_and_imports_in_batches(self):
         html = self.client.get('/employees/').content.decode()

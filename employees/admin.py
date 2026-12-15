@@ -74,15 +74,15 @@ class BnpzIdClientAdmin(admin.ModelAdmin):
     readonly_fields = ('created_at', 'updated_at')
     fieldsets = (
         (None, {'fields': ('client_id', 'name', 'client_secret', 'is_active')}),
-        ('Redirect URIs', {'fields': ('allowed_redirects',)}),
-        ('Проверка доступа', {'fields': ('access_check_url',), 'description': 'Оставьте пустым, чтобы разрешить доступ всем аутентифицированным пользователям'}),
-        ('Даты', {'fields': ('created_at', 'updated_at'), 'classes': ('collapse',)}),
+        ('Redirect URI лар', {'fields': ('allowed_redirects',)}),
+        ('Рухсатни текшириш', {'fields': ('access_check_url',), 'description': 'Бўш қолдирилса, тизимга кирган барча фойдаланувчиларга рухсат берилади'}),
+        ('Саналар', {'fields': ('created_at', 'updated_at'), 'classes': ('collapse',)}),
     )
 
     def has_access_check(self, obj):
         return bool(obj.access_check_url)
     has_access_check.boolean = True
-    has_access_check.short_description = 'Access Check'
+    has_access_check.short_description = 'Рухсат текшируви'
 
 
 @admin.register(EmployeeCertificate)
@@ -96,8 +96,8 @@ class EmployeeCertificateAdmin(admin.ModelAdmin):
     def revoke_selected(self, request, queryset):
         from django.utils import timezone
         updated = queryset.filter(revoked=False).update(revoked=True, revoked_at=timezone.now())
-        self.message_user(request, f'Отозвано ключей: {updated}')
-    revoke_selected.short_description = 'Отозвать выбранные ключи'
+        self.message_user(request, f'Бекор қилинган калитлар: {updated}')
+    revoke_selected.short_description = 'Танланган калитларни бекор қилиш'
 
 
 @admin.register(Employee)

@@ -1,0 +1,64 @@
+{% load static %}<!DOCTYPE html>
+{# Хато саҳифалари (400, 403, 403_csrf, 404, 500) учун умумий кўриниш — Django нинг инглизча стандарт саҳифалари ўрнига. #}
+{# Ҳар бири: {% include "error_page.html" with code=… heading=… text=… %}. 500 ва CSRF саҳифалари сўровсиз чизилади #}
+{# (context processor йўқ): шунинг учун бу ерда фақат {% static %} ва ичидаги CSS. Тил: lang="uz" — latin.js #}
+{# «Özbek (lotin)» танловини es_lang cookie дан ўзи ўқийди. #}
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ heading }} - Ходимлар хизмати</title>
+    <script src="{% static 'app/latin.js' %}"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            background: #f6f9ff;
+            color: #012970;
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        }
+        .card {
+            width: 100%;
+            max-width: 520px;
+            padding: 40px 32px;
+            border-radius: 24px;
+            background: #fff;
+            box-shadow: 0 10px 40px rgba(1, 41, 112, 0.1);
+            text-align: center;
+        }
+        .code { margin: 0; font-size: 64px; font-weight: 800; line-height: 1; color: #4154f1; }
+        h1 { margin: 16px 0 0; font-size: 24px; }
+        .text { margin: 12px 0 0; font-size: 15px; line-height: 1.6; color: #475569; }
+        .actions { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+        .button {
+            display: inline-block;
+            padding: 12px 20px;
+            border-radius: 14px;
+            border: 1px solid #4154f1;
+            font: inherit;
+            font-size: 14px;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .button.primary { background: #4154f1; color: #fff; }
+        .button.secondary { background: #fff; color: #4154f1; }
+    </style>
+</head>
+<body>
+    <main class="card">
+        <p class="code">{{ code }}</p>
+        <h1>{{ heading }}</h1>
+        <p class="text">{{ text }}</p>
+        <div class="actions">
+            <button type="button" class="button secondary" onclick="history.back()">Орқага қайтиш</button>
+            <a class="button primary" href="/">Бош саҳифага ўтиш</a>
+        </div>
+    </main>
+</body>
+</html>

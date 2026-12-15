@@ -11,6 +11,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .latin import employee_latin_full_name
 from .models import Department, Employee, Section, StaffPosition
 from .permissions import IsAdminOrHrRole
 from .serializers import StaffPositionSerializer
@@ -52,12 +53,14 @@ def serialize_staff_employee(employee, request):
         'id': employee.pk,
         'slug': employee.slug,
         'full_name': str(employee),
+        'full_name_latin': employee_latin_full_name(employee),   # «Özbek (lotin)» тилида шу кўрсатилади
         'tabel_number': employee.tabel_number,
         'login': employee.login,
         'photo': photo,
         'department': employee.department.name if employee.department_id else '',
         'section': employee.section.name if employee.section_id else '',
         'position': ' '.join((employee.position or '').split()),
+        'position_latin': ' '.join((employee.position_latin or '').split()),
         'staff_rate': plain_number(employee_rate(employee)),   # неча штатда ишлайди: 1, 0.5 …
     }
 

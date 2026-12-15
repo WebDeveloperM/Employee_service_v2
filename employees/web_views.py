@@ -17,6 +17,8 @@ from rest_framework.response import Response
 from .bnpzid import build_bnpzid_redirect, get_bnpzid_authorize_request
 from .dashboard_stats import build_dashboard_charts
 from .import_template import IMPORT_COLUMNS
+from .latin import LANG_LATIN, employee_overrides, request_lang
+from .latin_import import AUTOMATIC_HEADERS as LATIN_AUTOMATIC_HEADERS, LATIN_COLUMNS
 from .template_views import EmployeeImportExcelTemplateView
 from .models import Department, EMPLOYEE_STATUS_CHOICES, Employee, EmployeeCategory, PositionCategory, Section, ROLE_ADMIN, ROLE_CHOICES, ROLE_HR, UserProfile, WorkSchedule
 from .ordering import order_sections_by_code
@@ -43,6 +45,11 @@ def get_section_choices():
     """Отделы для выпадающих списков: «родитель, затем вложенные», с путём «Юридик хизмати / Юридик бўлим»."""
     ordered = order_depth_first(order_sections_by_code(Section.objects.select_related('department')))
     return annotate_path_labels(ordered)
+
+
+def latin_page_overrides(request, employee):
+    """Сервер чизадиган ходим саҳифалари учун: лотин тилида ходимнинг лотинча қийматлари (base.html → latin.js)."""
+    return employee_overrides(employee) if request_lang(request) == LANG_LATIN else {}
 
 
 def get_employee_web_queryset():
@@ -351,7 +358,13 @@ class EmployeesListView(AuthenticatedTemplateView):
         tabel_headers = sorted(
             key for key, field in EmployeeImportExcelTemplateView.header_aliases.items() if field == 'tabel_number'
         )
-        return render(request, self.template_name, {'import_columns': IMPORT_COLUMNS, 'import_tabel_headers': tabel_headers})
+        return render(request, self.template_name, {
+            'import_columns': IMPORT_COLUMNS,
+            'import_tabel_headers': tabel_headers,
+            # «Excelдан тўлиқ импорт» (лотинча номлар) ойнасидаги устунлар — latin_import.LATIN_COLUMNS дан.
+            'latin_columns': LATIN_COLUMNS,
+            'latin_automatic_headers': LATIN_AUTOMATIC_HEADERS,
+        })
 
 
 class DashboardView(AuthenticatedTemplateView):
@@ -464,6 +477,7 @@ class EmployeeDetailWebView(AuthenticatedTemplateView):
 
         return render(request, self.template_name, {
             'employee': employee,
+            'latin_page_overrides': latin_page_overrides(request, employee),
             'page_mode': 'view',
             'status_choices': EMPLOYEE_STATUS_CHOICES,
             'work_schedules': WorkSchedule.objects.all(),
@@ -495,6 +509,7 @@ class EmployeeEditWebView(AuthenticatedTemplateView):
 
         return render(request, self.template_name, {
             'employee': employee,
+            'latin_page_overrides': latin_page_overrides(request, employee),
             'page_mode': 'edit',
             'status_choices': EMPLOYEE_STATUS_CHOICES,
             'work_schedules': WorkSchedule.objects.all(),
@@ -516,6 +531,7 @@ class EmployeeDeleteWebView(AuthenticatedTemplateView):
         employee = get_object_or_404(get_employee_web_queryset(), slug=slug)
         return render(request, self.template_name, {
             'employee': employee,
+            'latin_page_overrides': latin_page_overrides(request, employee),
         })
 
 

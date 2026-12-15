@@ -12,7 +12,7 @@ GRADE_RE = re.compile(r'(\d{1,2})(\*?)')
 ROLE_ADMIN = 'admin'
 ROLE_HR = 'hr'
 ROLE_USER = 'user'
-# «Табелчи» роли йўқ (2026-11-26): табелчи ES га логин/парол билан кирмайди, у бошқа тизимда (E-IMZO билан) ишлайди,
+# «Табелчи» роли йўқ (2026-11-26): табелчи ES га логин/парол билан кирмайди, у бошқа тизимда ишлайди,
 # ES эса уни фақат тайинлов (Timekeeper) орқали билади. Олдинги «Табелчи» ҳисоблари миграция 0042 да «Фойдаланувчи» бўлди.
 ROLE_CHOICES = [
     (ROLE_ADMIN, 'Администратор'),
@@ -42,16 +42,16 @@ EMPLOYEE_STATUS_CHOICES = [(STATUS_WORKING, 'Фаол'), *WORK_STATUS_CHOICES, (
 
 
 class UserProfile(models.Model):
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile', verbose_name='Пользователь')
-    role = models.CharField(max_length=20, choices=ROLE_CHOICES, default=ROLE_USER, verbose_name='Роль')
-    face_image = models.ImageField(upload_to='user_face_images/', null=True, blank=True, verbose_name='Эталонное изображение лица')
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile', verbose_name='Фойдаланувчи')
+    role = models.CharField(max_length=20, choices=ROLE_CHOICES, default=ROLE_USER, verbose_name='Рол')
+    face_image = models.ImageField(upload_to='user_face_images/', null=True, blank=True, verbose_name='Юзнинг эталон тасвири')
     # «Face ID орқали кириш»: администратор ва HR менежер логин/паролдан кейин юз орқали тасдиқланади.
     # Администратор «Фойдаланувчилар рухсатлари» саҳифасида ходим учун ўчириши мумкин (фақат логин ва парол).
-    face_id_login_enabled = models.BooleanField(default=True, verbose_name='Вход с проверкой Face ID')
+    face_id_login_enabled = models.BooleanField(default=True, verbose_name='Face ID орқали кириш')
 
     class Meta:
-        verbose_name = 'Профиль пользователя'
-        verbose_name_plural = 'Профили пользователей'
+        verbose_name = 'Фойдаланувчи профили'
+        verbose_name_plural = 'Фойдаланувчи профиллари'
 
     def __str__(self):
         return f'{self.user.username} — {self.get_role_display()}'
@@ -69,12 +69,17 @@ class UserProfile(models.Model):
 
 
 class Department(models.Model):
-    name = models.CharField(max_length=255, unique=True, verbose_name='Название цеха')
-    boss_full_name = models.CharField(max_length=255, blank=True, verbose_name='Руководитель цеха')
-    sort_order = models.PositiveIntegerField(default=0, db_index=True, verbose_name='Порядок сортировки')
+    name = models.CharField(max_length=255, unique=True, verbose_name='Цех номи')
+    boss_full_name = models.CharField(max_length=255, blank=True, verbose_name='Цех раҳбари')
+    # Лотинча (янги алифбо) номлар — сайтнинг «Özbek (lotin)» тили учун. Бўш бўлса, кириллчадан автоматик ўгирилади.
+    name_latin = models.CharField(max_length=255, blank=True, default='', verbose_name='Цех номи (лотин)')
+    boss_full_name_latin = models.CharField(max_length=255, blank=True, default='', verbose_name='Цех раҳбари (лотин)')
+    sort_order = models.PositiveIntegerField(default=0, db_index=True, verbose_name='Тартиб рақами')
 
     class Meta:
         ordering = ['sort_order', 'name']
+        verbose_name = 'Цех'
+        verbose_name_plural = 'Цехлар'
 
     def save(self, *args, **kwargs):
         if not self.sort_order:
@@ -93,10 +98,13 @@ class Department(models.Model):
 
 class PositionCategory(models.Model):
     """Лавозим тоифаси (Раҳбар, Мутахассис, Ишчи, Хизматчи, …). Рўйхатни администратор ходим формасидан тўлдиради."""
-    name = models.CharField(max_length=100, unique=True, verbose_name='Название категории должности')
+    name = models.CharField(max_length=100, unique=True, verbose_name='Лавозим тоифаси номи')
+    name_latin = models.CharField(max_length=100, blank=True, default='', verbose_name='Номи (лотин)')
 
     class Meta:
         ordering = ['id']   # бошланғич тоифалар берилган тартибда, янгилари охирида
+        verbose_name = 'Лавозим тоифаси'
+        verbose_name_plural = 'Лавозим тоифалари'
 
     def __str__(self):
         return self.name
@@ -104,10 +112,13 @@ class PositionCategory(models.Model):
 
 class EmployeeCategory(models.Model):
     """Ходимлар тоифаси (Бошқарув ходимлари, Мутахассислар, Техник ходимлар, …). Рўйхатни администратор ходим формасидан тўлдиради."""
-    name = models.CharField(max_length=100, unique=True, verbose_name='Название категории сотрудников')
+    name = models.CharField(max_length=100, unique=True, verbose_name='Ходимлар тоифаси номи')
+    name_latin = models.CharField(max_length=100, blank=True, default='', verbose_name='Номи (лотин)')
 
     class Meta:
         ordering = ['id']   # бошланғич тоифалар берилган тартибда, янгилари охирида
+        verbose_name = 'Ходимлар тоифаси'
+        verbose_name_plural = 'Ходимлар тоифалари'
 
     def __str__(self):
         return self.name
@@ -115,10 +126,13 @@ class EmployeeCategory(models.Model):
 
 class WorkSchedule(models.Model):
     """Иш тартиби (5 кунлик иш ҳафтасида, Сменада, …). Рўйхатни администратор ходим формасидан тўлдиради."""
-    name = models.CharField(max_length=100, unique=True, verbose_name='Название режима работы')
+    name = models.CharField(max_length=100, unique=True, verbose_name='Иш тартиби номи')
+    name_latin = models.CharField(max_length=100, blank=True, default='', verbose_name='Номи (лотин)')
 
     class Meta:
         ordering = ['id']   # бошланғич қийматлар берилган тартибда, янгилари охирида
+        verbose_name = 'Иш тартиби'
+        verbose_name_plural = 'Иш тартиблари'
 
     def __str__(self):
         return self.name
@@ -126,18 +140,21 @@ class WorkSchedule(models.Model):
 
 class Section(models.Model):
     department = models.ForeignKey(Department, on_delete=models.CASCADE, related_name='sections', verbose_name='Цех')
-    name = models.CharField(max_length=255, verbose_name='Название отдела')
-    code = models.CharField(max_length=50, blank=True, default='', verbose_name='ID отдела')
+    name = models.CharField(max_length=255, verbose_name='Бўлим номи')
+    name_latin = models.CharField(max_length=255, blank=True, default='', verbose_name='Бўлим номи (лотин)')
+    code = models.CharField(max_length=50, blank=True, default='', verbose_name='Бўлим ID си')
     # Вложенные отделы: NULL — отдел верхнего уровня (так у всех существующих записей).
     # RESTRICT: отдел с вложенными нельзя удалить «молча» вместе со всем поддеревом, но при удалении
     # самого цеха всё дерево уходит вместе с ним (PROTECT запретил бы и это).
     parent = models.ForeignKey(
         'self', on_delete=models.RESTRICT, null=True, blank=True,
-        related_name='children', verbose_name='Родительский отдел',
+        related_name='children', verbose_name='Юқори бўлим',
     )
 
     class Meta:
         ordering = ['department__sort_order', 'department__name', 'name']
+        verbose_name = 'Бўлим'
+        verbose_name_plural = 'Бўлимлар'
         unique_together = [('department', 'name')]
         constraints = [
             # «ID отдела» уникален только среди «соседей» (отделов с одним и тем же родителем):
@@ -175,18 +192,18 @@ class StaffPosition(models.Model):
     """
 
     department = models.ForeignKey(Department, on_delete=models.CASCADE, related_name='staff_positions', verbose_name='Цех')
-    section = models.ForeignKey(Section, on_delete=models.CASCADE, null=True, blank=True, related_name='staff_positions', verbose_name='Отдел')
-    name = models.CharField(max_length=255, verbose_name='Должность')
+    section = models.ForeignKey(Section, on_delete=models.CASCADE, null=True, blank=True, related_name='staff_positions', verbose_name='Бўлим')
+    name = models.CharField(max_length=255, verbose_name='Лавозим')
     # Дробные ставки (0,5 / 0,25 / 1,5) допустимы; раньше было целое число (PositiveIntegerField).
-    staff_count = models.DecimalField(max_digits=9, decimal_places=2, default=1, verbose_name='Штатных единиц')
-    salary = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True, verbose_name='Оклад')
-    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Создана')
-    updated_at = models.DateTimeField(auto_now=True, verbose_name='Обновлена')
+    staff_count = models.DecimalField(max_digits=9, decimal_places=2, default=1, verbose_name='Штат бирлиги')
+    salary = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True, verbose_name='Маош')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Яратилган')
+    updated_at = models.DateTimeField(auto_now=True, verbose_name='Янгиланган')
 
     class Meta:
         ordering = ['id']
-        verbose_name = 'Штатная должность'
-        verbose_name_plural = 'Штатные должности'
+        verbose_name = 'Штат лавозими'
+        verbose_name_plural = 'Штат лавозимлари'
         # Уникальности названия нет намеренно: в одном цехе/отделе можно завести должность с тем же
         # названием ещё раз (сотрудник привязан к своей строке — Employee.staff_position; см. staff.distribute_unbound).
 
@@ -201,70 +218,78 @@ class StaffPosition(models.Model):
 
 
 class Employee(models.Model):
-    source_system = models.CharField(max_length=100, default='default', verbose_name='Источник системы')
-    external_id = models.CharField(max_length=100, blank=True, default='', verbose_name='Внешний ID')
-    first_name = models.CharField(max_length=255, verbose_name='Имя')
+    source_system = models.CharField(max_length=100, default='default', verbose_name='Манба тизим')
+    external_id = models.CharField(max_length=100, blank=True, default='', verbose_name='Ташқи ID')
+    first_name = models.CharField(max_length=255, verbose_name='Исм')
     last_name = models.CharField(max_length=255, verbose_name='Фамилия')
-    surname = models.CharField(max_length=255, blank=True, default='', verbose_name='Отчество')
-    tabel_number = models.CharField(max_length=255, unique=True, verbose_name='Табельный номер')
-    gender = models.CharField(max_length=8, choices=[('M', 'Эркак'), ('F', 'Аёл')], blank=True, default='', verbose_name='Пол')
-    date_of_birth = models.DateField(null=True, blank=True, verbose_name='Дата рождения')
-    height = models.CharField(max_length=255, blank=True, default='')
-    clothe_size = models.CharField(max_length=255, blank=True, default='')
-    special_clothing_size = models.CharField(max_length=255, blank=True, default='', verbose_name='Спецодежда')
-    shoe_size = models.CharField(max_length=255, blank=True, default='')
+    surname = models.CharField(max_length=255, blank=True, default='', verbose_name='Отасининг исми')
+    # Лотинча (янги алифбо) қийматлар — сайтнинг «Özbek (lotin)» тили учун; «Excel дан тўлиқ импорт» тўлдиради.
+    # Бўш бўлса, кириллчадан автоматик ўгирилади (employees/latin.py). Жинси ва Ҳолати — доим автоматик.
+    first_name_latin = models.CharField(max_length=255, blank=True, default='', verbose_name='Исм (лотин)')
+    last_name_latin = models.CharField(max_length=255, blank=True, default='', verbose_name='Фамилия (лотин)')
+    surname_latin = models.CharField(max_length=255, blank=True, default='', verbose_name='Отасининг исми (лотин)')
+    tabel_number = models.CharField(max_length=255, unique=True, verbose_name='Табель рақами')
+    gender = models.CharField(max_length=8, choices=[('M', 'Эркак'), ('F', 'Аёл')], blank=True, default='', verbose_name='Жинси')
+    date_of_birth = models.DateField(null=True, blank=True, verbose_name='Туғилган сана')
+    height = models.CharField(max_length=255, blank=True, default='', verbose_name='Бўйи')
+    clothe_size = models.CharField(max_length=255, blank=True, default='', verbose_name='Кийим ўлчами')
+    special_clothing_size = models.CharField(max_length=255, blank=True, default='', verbose_name='Махсус кийим')
+    shoe_size = models.CharField(max_length=255, blank=True, default='', verbose_name='Оёқ кийим')
     jacket_size = models.CharField(max_length=255, blank=True, default='', verbose_name='Куртка')
     tshirt_size = models.CharField(max_length=255, blank=True, default='', verbose_name='Футболка')
     phone_number_1 = models.CharField(max_length=20, blank=True, default='', verbose_name='Телефон 1')
     phone_number_2 = models.CharField(max_length=20, blank=True, default='', verbose_name='Телефон 2')
     login = models.CharField(max_length=150, blank=True, default='', verbose_name='Логин')
-    password_hash = models.CharField(max_length=128, blank=True, default='', verbose_name='Хеш пароля')
-    user = models.OneToOneField(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='employee', verbose_name='Пользователь')
-    base_image = models.ImageField(upload_to='employee_base_images/', null=True, blank=True, verbose_name='Базовое изображение')
+    password_hash = models.CharField(max_length=128, blank=True, default='', verbose_name='Парол хеши')
+    user = models.OneToOneField(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='employee', verbose_name='Фойдаланувчи')
+    base_image = models.ImageField(upload_to='employee_base_images/', null=True, blank=True, verbose_name='Асосий тасвир')
     department = models.ForeignKey(Department, on_delete=models.SET_NULL, null=True, blank=True, related_name='employees', verbose_name='Цех')
-    section = models.ForeignKey(Section, on_delete=models.SET_NULL, null=True, blank=True, related_name='employees', verbose_name='Отдел')
-    position = models.TextField(blank=True, default='', verbose_name='Должность')
+    section = models.ForeignKey(Section, on_delete=models.SET_NULL, null=True, blank=True, related_name='employees', verbose_name='Бўлим')
+    position = models.TextField(blank=True, default='', verbose_name='Лавозим')
+    position_latin = models.TextField(blank=True, default='', verbose_name='Лавозим (лотин)')
     # Какую именно штатную строку занимает сотрудник (ставится при назначении на странице «Штат бирлиги ва лавозим»).
     # Нужна, когда в одном цехе/отделе несколько одноимённых должностей: по одному названию их не различить.
     # Учитывается, только пока совпадают цех/отдел и название должности; иначе сотрудник считается по названию.
     staff_position = models.ForeignKey(
         StaffPosition, on_delete=models.SET_NULL, null=True, blank=True,
-        related_name='assigned_employees', verbose_name='Штатная должность',
+        related_name='assigned_employees', verbose_name='Штат лавозими',
     )
     # Сколько штатных единиц занимает сотрудник (1 — полная ставка, 0,5 — половина). Вводится при назначении
     # на странице штата; «Банд» должности — сумма этих долей (staff.collect_staff_stats), а не число людей.
-    staff_rate = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('1'), verbose_name='Доля ставки')
+    staff_rate = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('1'), verbose_name='Ставка улуши')
     # PROTECT: тоифани ходим бириктирилган бўлса «жим» ўчириб бўлмайди. NULL — тоифа танланмаган (эски ходимлар).
     position_category = models.ForeignKey(
         PositionCategory, on_delete=models.PROTECT, null=True, blank=True,
-        related_name='employees', verbose_name='Категория должности',
+        related_name='employees', verbose_name='Лавозим тоифаси',
     )
     # Ходимлар тоифаси — «Лавозим тоифаси»дан алоҳида рўйхат. PROTECT ва NULL — юқоридаги каби.
     employee_category = models.ForeignKey(
         EmployeeCategory, on_delete=models.PROTECT, null=True, blank=True,
-        related_name='employees', verbose_name='Категория сотрудников',
+        related_name='employees', verbose_name='Ходимлар тоифаси',
     )
     # Разряд: 1–2 хонали рақам, охирида ихтиёрий «*» (масалан, 4, 12, 12*). NULL — разряд йўқ.
-    grade = models.CharField(max_length=10, null=True, blank=True, verbose_name='Разряд')
-    date_of_employment = models.DateField(null=True, blank=True, verbose_name='Дата приема на работу')
-    date_of_change_position = models.DateField(null=True, blank=True, verbose_name='Дата изменения должности')
-    slug = models.SlugField(unique=True, blank=True, verbose_name='Слаг')
-    is_active = models.BooleanField(default=True, verbose_name='Активен')
+    grade = models.CharField(max_length=10, null=True, blank=True, verbose_name='Даража (разряд)')
+    date_of_employment = models.DateField(null=True, blank=True, verbose_name='Ишга қабул қилинган сана')
+    date_of_change_position = models.DateField(null=True, blank=True, verbose_name='Лавозим ўзгарган сана')
+    slug = models.SlugField(unique=True, blank=True, verbose_name='URL номи (slug)')
+    is_active = models.BooleanField(default=True, verbose_name='Фаол')
     # Иш ҳолати (таътил, хизмат сафари, касаллик, бола парвариши). NULL — оддий иш ҳолати. Янги nullable устун, эски маълумотга таъсир қилмайди.
-    work_status = models.CharField(max_length=20, choices=WORK_STATUS_CHOICES, null=True, blank=True, verbose_name='Статус работы')
+    work_status = models.CharField(max_length=20, choices=WORK_STATUS_CHOICES, null=True, blank=True, verbose_name='Иш ҳолати')
     # Иш тартиби — алоҳида рўйхат (5 кунлик иш ҳафтаси, смена, …). PROTECT ва NULL — юқоридаги тоифалар каби.
     work_schedule = models.ForeignKey(
         WorkSchedule, on_delete=models.PROTECT, null=True, blank=True,
-        related_name='employees', verbose_name='Режим работы',
+        related_name='employees', verbose_name='Иш тартиби',
     )
-    is_deleted = models.BooleanField(default=False, verbose_name='Удален')
-    requires_face_id_checkout = models.BooleanField(default=True, verbose_name='Требует проверку по лицу')
-    metadata = models.JSONField(default=dict, blank=True, verbose_name='Метаданные')
-    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Создан')
-    updated_at = models.DateTimeField(auto_now=True, verbose_name='Обновлен')
+    is_deleted = models.BooleanField(default=False, verbose_name='Ўчирилган')
+    requires_face_id_checkout = models.BooleanField(default=True, verbose_name='Face ID текшируви талаб қилинади')
+    metadata = models.JSONField(default=dict, blank=True, verbose_name='Қўшимча маълумотлар')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Яратилган')
+    updated_at = models.DateTimeField(auto_now=True, verbose_name='Янгиланган')
 
     class Meta:
         ordering = ['last_name', 'first_name', 'surname', 'tabel_number']
+        verbose_name = 'Ходим'
+        verbose_name_plural = 'Ходимлар'
         constraints = [
             models.UniqueConstraint(
                 fields=['source_system', 'external_id'],
@@ -299,26 +324,27 @@ class Employee(models.Model):
 
 
 class BnpzIdClient(models.Model):
-    client_id = models.CharField(max_length=100, unique=True, verbose_name='Client ID')
-    name = models.CharField(max_length=200, verbose_name='Название')
-    client_secret = models.CharField(max_length=255, verbose_name='Client Secret')
+    client_id = models.CharField(max_length=100, unique=True, verbose_name='Мижоз ID си')
+    name = models.CharField(max_length=200, verbose_name='Номи')
+    client_secret = models.CharField(max_length=255, verbose_name='Мижоз сири (client secret)')
     allowed_redirects = models.TextField(
         blank=True, default='',
-        verbose_name='Разрешённые redirect URI',
-        help_text='По одному URI на строку',
+        verbose_name='Рухсат этилган redirect URI лар',
+        help_text='Ҳар бир қаторда битта URI',
     )
     access_check_url = models.URLField(
         blank=True, default='',
-        verbose_name='URL проверки доступа',
-        help_text='Оставьте пустым, чтобы разрешить доступ всем аутентифицированным пользователям',
+        verbose_name='Рухсатни текшириш URL и',
+        help_text='Бўш қолдирилса, тизимга кирган барча фойдаланувчиларга рухсат берилади',
     )
-    is_active = models.BooleanField(default=True, verbose_name='Активен')
-    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Создан')
-    updated_at = models.DateTimeField(auto_now=True, verbose_name='Обновлён')
+    is_active = models.BooleanField(default=True, verbose_name='Фаол')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Яратилган')
+    updated_at = models.DateTimeField(auto_now=True, verbose_name='Янгиланган')
 
     class Meta:
-        verbose_name = 'bnpzID клиент'
-        verbose_name_plural = 'bnpzID клиенты'
+        # Номи «bnpzID» билан бошланмайди: админ биринчи ҳарфни катта қилиб «BnpzID» деб кўрсатарди.
+        verbose_name = 'Мижоз (bnpzID)'
+        verbose_name_plural = 'Мижозлар (bnpzID)'
         ordering = ['client_id']
 
     def __str__(self):
@@ -337,18 +363,18 @@ class BnpzIdClient(models.Model):
 
 
 class EmployeeCertificate(models.Model):
-    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='certificates', verbose_name='Сотрудник')
-    serial_number = models.CharField(max_length=64, unique=True, verbose_name='Серийный номер')
-    fingerprint_sha256 = models.CharField(max_length=64, unique=True, verbose_name='Отпечаток SHA-256')
-    issued_at = models.DateTimeField(auto_now_add=True, verbose_name='Выдан')
-    expires_at = models.DateTimeField(verbose_name='Действителен до')
-    revoked = models.BooleanField(default=False, verbose_name='Отозван')
-    revoked_at = models.DateTimeField(null=True, blank=True, verbose_name='Дата отзыва')
-    issued_by_username = models.CharField(max_length=150, blank=True, default='', verbose_name='Кем выдан')
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='certificates', verbose_name='Ходим')
+    serial_number = models.CharField(max_length=64, unique=True, verbose_name='Серия рақами')
+    fingerprint_sha256 = models.CharField(max_length=64, unique=True, verbose_name='SHA-256 изи')
+    issued_at = models.DateTimeField(auto_now_add=True, verbose_name='Берилган')
+    expires_at = models.DateTimeField(verbose_name='Амал қилиш муддати')
+    revoked = models.BooleanField(default=False, verbose_name='Бекор қилинган')
+    revoked_at = models.DateTimeField(null=True, blank=True, verbose_name='Бекор қилинган сана')
+    issued_by_username = models.CharField(max_length=150, blank=True, default='', verbose_name='Ким берган')
 
     class Meta:
-        verbose_name = 'Ключ доступа сотрудника'
-        verbose_name_plural = 'Ключи доступа сотрудников'
+        verbose_name = 'Ходимнинг кириш калити'
+        verbose_name_plural = 'Ходимларнинг кириш калитлари'
         ordering = ['-issued_at']
 
     def __str__(self):
@@ -356,18 +382,20 @@ class EmployeeCertificate(models.Model):
 
 
 class EmployeeBaseImageChangeLog(models.Model):
-    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='base_image_change_logs')
-    employee_full_name = models.CharField(max_length=255, blank=True, default='')
-    employee_tabel_number = models.CharField(max_length=255, blank=True, default='')
-    changed_by_username = models.CharField(max_length=150, blank=True, default='')
-    changed_by_user_id = models.CharField(max_length=64, blank=True, default='')
-    changed_by_role = models.CharField(max_length=64, blank=True, default='')
-    old_image = models.CharField(max_length=500, blank=True, default='')
-    new_image = models.CharField(max_length=500, blank=True, default='')
-    created_at = models.DateTimeField(auto_now_add=True)
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='base_image_change_logs', verbose_name='Ходим')
+    employee_full_name = models.CharField(max_length=255, blank=True, default='', verbose_name='Ходимнинг Ф.И.Ш.')
+    employee_tabel_number = models.CharField(max_length=255, blank=True, default='', verbose_name='Табель рақами')
+    changed_by_username = models.CharField(max_length=150, blank=True, default='', verbose_name='Ким ўзгартирди (логин)')
+    changed_by_user_id = models.CharField(max_length=64, blank=True, default='', verbose_name='Ким ўзгартирди (ID)')
+    changed_by_role = models.CharField(max_length=64, blank=True, default='', verbose_name='Ўзгартирувчининг роли')
+    old_image = models.CharField(max_length=500, blank=True, default='', verbose_name='Эски тасвир')
+    new_image = models.CharField(max_length=500, blank=True, default='', verbose_name='Янги тасвир')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Сана')
 
     class Meta:
         ordering = ['-created_at', '-id']
+        verbose_name = 'Асосий тасвир ўзгариши'
+        verbose_name_plural = 'Асосий тасвир ўзгаришлари'
 
     def __str__(self):
         label = self.employee_full_name or str(self.employee)

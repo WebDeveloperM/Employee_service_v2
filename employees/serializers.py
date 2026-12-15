@@ -11,6 +11,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.validators import UniqueValidator
 
 from .models import Department, Employee, EmployeeCategory, PositionCategory, Section, StaffPosition, UserProfile, WorkSchedule, GRADE_RE, STATUS_WORKING, ROLE_ADMIN, ROLE_CHOICES, ROLE_HR, ROLE_USER, WORK_STATUS_CHOICES
+from .latin import clean_latin_value
 from .permissions import is_admin, is_service_api_request
 from .replacements import ReplacementError, clear_replacement, resolve_substitute, set_replacement
 from .sections_tree import MAX_SECTION_DEPTH, SectionIndex
@@ -316,6 +317,14 @@ class UserProfileSerializer(serializers.ModelSerializer):
         return request.build_absolute_uri(avatar_image.url)
 
 
+def latin_value(value):
+    """*_latin майдонлари: эски лотин ёзуви (oʻ, gʻ, sh, ch) янги алифбога ўтади, кирилл ҳарфли қиймат қабул қилинмайди."""
+    try:
+        return clean_latin_value(value)
+    except ValueError as exc:
+        raise serializers.ValidationError(str(exc)) from exc
+
+
 class DepartmentSerializer(serializers.ModelSerializer):
     # «Цех ID си» в форме — это sort_order: по нему упорядочены цеха. 0 (по умолчанию) — выбрать автоматически
     # (см. Department.save: число из названия «20-Цех» или следующий свободный номер).
@@ -332,7 +341,13 @@ class DepartmentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Department
-        fields = ['id', 'name', 'boss_full_name', 'sort_order']
+        fields = ['id', 'name', 'boss_full_name', 'sort_order', 'name_latin', 'boss_full_name_latin']
+
+    def validate_name_latin(self, value):
+        return latin_value(value)
+
+    def validate_boss_full_name_latin(self, value):
+        return latin_value(value)
 
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -346,6 +361,9 @@ class CategorySerializer(serializers.ModelSerializer):
         extra_kwargs.setdefault('name', {})['validators'] = []
         return extra_kwargs
 
+    def validate_name_latin(self, value):
+        return latin_value(value)
+
     def validate_name(self, value):
         name = ' '.join(value.split())   # ортиқча бўшлиқлар битта бўшлиққа айланади
         # Катта-кичик ҳарфни Python томонда солиштирамиз: тоифалар кам, ҳар қандай базада кирилл ҳарфлар ҳам тўғри ишлайди.
@@ -357,13 +375,13 @@ class CategorySerializer(serializers.ModelSerializer):
 class PositionCategorySerializer(CategorySerializer):
     class Meta:
         model = PositionCategory
-        fields = ['id', 'name']
+        fields = ['id', 'name', 'name_latin']
 
 
 class EmployeeCategorySerializer(CategorySerializer):
     class Meta:
         model = EmployeeCategory
-        fields = ['id', 'name']
+        fields = ['id', 'name', 'name_latin']
 
 
 class WorkScheduleSerializer(CategorySerializer):
@@ -371,7 +389,7 @@ class WorkScheduleSerializer(CategorySerializer):
 
     class Meta:
         model = WorkSchedule
-        fields = ['id', 'name']
+        fields = ['id', 'name', 'name_latin']
 
 
 class SectionSerializer(serializers.ModelSerializer):
@@ -393,7 +411,7 @@ class SectionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Section
-        fields = ['id', 'code', 'name', 'department', 'department_id', 'parent_id', 'path', 'depth', 'children_count']
+        fields = ['id', 'code', 'name', 'name_latin', 'department', 'department_id', 'parent_id', 'path', 'depth', 'children_count']
         # Пустой список вместо автоматического: DRF 3.15 разворачивает двухполевое ограничение
         # (department, code) и делает code обязательным со значением по умолчанию '' — тогда PUT
         # без code затирал бы ID, а создание без ID не проходило бы. Правило «название уникально
@@ -425,6 +443,9 @@ class SectionSerializer(serializers.ModelSerializer):
 
     def validate_code(self, value):
         return (value or '').strip()
+
+    def validate_name_latin(self, value):
+        return latin_value(value)
 
     def _duplicate_name_message(self, existing, parent, *, creating):
         where = 'асосий бўлим' if existing.parent_id is None else self._index().path(existing.pk)
@@ -666,6 +687,11 @@ class EmployeeSerializer(serializers.ModelSerializer):
             'last_name',
             'surname',
             'full_name',
+            # Лотинча (янги алифбо) қийматлар: бўш — сайт кириллчадан автоматик ўгиради (employees/latin.py).
+            'first_name_latin',
+            'last_name_latin',
+            'surname_latin',
+            'position_latin',
             'tabel_number',
             'gender',
             'date_of_birth',
@@ -714,6 +740,18 @@ class EmployeeSerializer(serializers.ModelSerializer):
 
     def validate_work_status(self, value):
         return value or None   # бўш қатор ва null — «ишда» (NULL сақланади)
+
+    def validate_first_name_latin(self, value):
+        return latin_value(value)
+
+    def validate_last_name_latin(self, value):
+        return latin_value(value)
+
+    def validate_surname_latin(self, value):
+        return latin_value(value)
+
+    def validate_position_latin(self, value):
+        return latin_value(value)
 
     def validate_grade(self, value):
         value = (value or '').strip()

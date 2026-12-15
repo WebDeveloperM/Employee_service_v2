@@ -23,6 +23,8 @@ from rest_framework.pagination import PageNumberPagination
 
 from .models import Department, Employee, EmployeeCategory, EmployeeCertificate, EmployeeReplacement, PositionCategory, Section, UserProfile, WorkSchedule, ROLE_ADMIN, ROLE_HR, ROLE_USER
 from .import_template import COLUMN_LABELS, TEMPLATE_FILE_NAME, build_import_template
+from .latin import employee_latin_full_name, old_latin_to_new
+from .latin_import import LatinImport, LatinImportError, TEMPLATE_FILE_NAME as LATIN_TEMPLATE_FILE_NAME, build_latin_template, read_rows
 from .ordering import order_sections_by_code
 from .permissions import AdminOrHrCanWrite, IsAdminOrHrRole, is_admin, is_admin_or_hr
 from .pki import generate_employee_pfx
@@ -333,13 +335,19 @@ class EmployeeListCreateTemplateView(generics.ListCreateAPIView):
 
         # Қидирув сўзларга бўлинади: ҳар бир сўз исм, фамилия, отасининг исми, табель ёки лавозимдан биронтасида
         # учраши керак. Шунинг учун «Фазилов Акбар» ҳам, «Акбар Фазилов Алишерович» ҳам ходимни топади.
+        # Лотинча майдонлар ҳам қаралади («Özbek (lotin)» тилида): эски ёзувдаги «sh/ch/oʻ/gʻ» янги алифбога ўгирилади.
         for word in self.request.query_params.get('search', '').split():
+            latin_word = old_latin_to_new(word)
             queryset = queryset.filter(
                 models.Q(first_name__icontains=word) |
                 models.Q(last_name__icontains=word) |
                 models.Q(surname__icontains=word) |
                 models.Q(tabel_number__icontains=word) |
-                models.Q(position__icontains=word)
+                models.Q(position__icontains=word) |
+                models.Q(first_name_latin__icontains=latin_word) |
+                models.Q(last_name_latin__icontains=latin_word) |
+                models.Q(surname_latin__icontains=latin_word) |
+                models.Q(position_latin__icontains=latin_word)
             )
 
         tabel_number = self.request.query_params.get('tabel_number', '').strip()
@@ -537,8 +545,10 @@ class EmployeeReplacementCandidatesTemplateView(APIView):
             'data': [{
                 'id': person.pk,
                 'full_name': str(person),
+                'full_name_latin': employee_latin_full_name(person),
                 'tabel_number': person.tabel_number,
                 'position': person.position,
+                'position_latin': person.position_latin,
                 'section_name': person.section.name if person.section_id else '',
                 'base_image_url': person.base_image.url if person.base_image else None,
                 'base_image_thumb_url': thumbnail_url(person.base_image),
@@ -1756,6 +1766,62 @@ class EmployeePhoneImportExcelTemplateView(APIView):
             except ValueError:
                 continue
         return None
+
+
+class EmployeeLatinTemplateDownloadView(APIView):
+    """«Excel дан тўлиқ импорт» шаблони: барча ходимлар лотинча қийматлари билан (бўлмаса — автоматик ўгирилгани)."""
+
+    permission_classes = [IsAuthenticated, IsAdminOrHrRole]
+
+    def get(self, request, *args, **kwargs):
+        response = HttpResponse(
+            build_latin_template(),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        response['Content-Disposition'] = content_disposition_header(True, LATIN_TEMPLATE_FILE_NAME)
+        return response
+
+
+class EmployeeLatinImportView(APIView):
+    """«Excel дан тўлиқ импорт»: табель рақами бўйича лотинча номларни ёзади (employees/latin_import.py).
+
+    excel_file — .xlsx; dry_run=true — фақат текширади (ҳеч нарса сақланмайди). Хато бўлса — 400, ҳеч нарса ёзилмайди.
+    """
+
+    permission_classes = [IsAuthenticated, IsAdminOrHrRole]
+
+    def post(self, request, *args, **kwargs):
+        excel_file = request.FILES.get('excel_file')
+        if not excel_file:
+            return Response({'success': False, 'message': 'Excel файл юкланмади.'}, status=status.HTTP_400_BAD_REQUEST)
+        dry_run = str(request.data.get('dry_run', '')).strip().lower() in {'1', 'true', 'yes', 'on'}
+
+        try:
+            importer = LatinImport(*read_rows(excel_file))
+        except LatinImportError as exc:
+            return Response({'success': False, 'message': str(exc), 'errors': []}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not importer.check():
+            changed = {}
+            return Response({
+                'success': False,
+                'dry_run': dry_run,
+                'message': 'Файлда хатолар бор — ҳеч нарса сақланмади. Тузатиб, қайта юкланг.',
+                **importer.summary(changed),
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        changed = importer.changes()
+        if not dry_run:
+            with transaction.atomic():
+                importer.apply(changed)
+
+        changes = importer.summary(changed)['changes']
+        total = sum(changes.values())
+        if dry_run:
+            message = f'Файл текширилди: {importer.matched} та ходим топилди, {total} та ёзув ўзгаради.'
+        else:
+            message = f'Импорт якунланди: {total} та ёзув янгиланди.'
+        return Response({'success': True, 'dry_run': dry_run, 'message': message, **importer.summary(changed)})
 
 
 class UserListCreateTemplateView(UserManagementAccessMixin, generics.ListCreateAPIView):
