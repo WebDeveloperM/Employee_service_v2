@@ -266,25 +266,24 @@ class LatinImportTests(TestCase):
         )
         self.olim = Employee.objects.create(first_name='Олим', last_name='Каримов', tabel_number='77', department=self.department)
 
-    HEADERS = [TABEL_HEADER] + [header for field in LATIN_FIELDS for header in (field.cyrillic_header, field.latin_header)]
-    CYRILLIC = ['Акбар', 'Фазилов', 'Алишерович', '4-Цех', 'Бобоев Б.Б.', 'Лаборатория', 'Слесарь', 'Мутахассис-тест', 'Техник-тест', 'Сменада-тест']
+    HEADERS = [TABEL_HEADER] + [field.latin_header for field in LATIN_FIELDS]
     LATIN = ['Akbar', 'Fazilov', 'Alişer öğli', '4-sex', 'Boboyev B.B.', 'Laboratoriya', 'Slesar', 'Mutaxassis', 'Texnik xodimlar', 'Smenada']
 
     def post(self, rows, dry_run=False):
         return self.api.post(IMPORT_URL, {'excel_file': xlsx(rows), 'dry_run': 'true' if dry_run else 'false'}, format='multipart')
 
     def akbar_row(self, **latin):
-        values = [latin.get(field.key, value) for field, value in zip(LATIN_FIELDS, self.LATIN)]
-        return ['005400'] + [value for pair in zip(self.CYRILLIC, values) for value in pair]
+        return ['005400'] + [latin.get(field.key, value) for field, value in zip(LATIN_FIELDS, self.LATIN)]
 
-    def test_every_field_has_a_cyrillic_and_a_latin_column(self):
+    def test_the_file_has_only_the_tabel_and_latin_columns(self):
         self.assertEqual([field.label for field in LATIN_FIELDS], [
             'Исм', 'Фамилия', 'Отасининг исми', 'Цех', 'Цех раҳбари', 'Бўлим', 'Лавозим',
             'Лавозим тоифаси', 'Ходимлар тоифаси', 'Иш тартиби',
         ])
-        self.assertEqual(self.HEADERS[:5], ['Табель рақами', 'Исм (кирилл)', 'Исм (лотин)', 'Фамилия (кирилл)', 'Фамилия (лотин)'])
+        self.assertEqual(self.HEADERS[:3], ['Табель рақами', 'Исм (лотин)', 'Фамилия (лотин)'])
+        self.assertEqual(len(self.HEADERS), 1 + len(LATIN_FIELDS))
 
-    def test_the_word_latin_in_a_header_makes_a_latin_column_and_anything_else_is_cyrillic(self):
+    def test_only_a_header_with_the_word_latin_is_read(self):
         for spelling in ('Бўлим (лотин)', 'bolim_lotin', "Bo'lim lotincha", 'BÖLIM (LOTIN)', 'Бўлим лотинча'):
             key, script = parse_header(spelling)
             self.assertEqual((FIELD_BY_KEY[key].key, script), ('section', SCRIPT_LATIN), spelling)
@@ -305,19 +304,14 @@ class LatinImportTests(TestCase):
             'employee': 1, 'department': 1, 'section': 1, 'position_category': 1, 'employee_category': 1, 'work_schedule': 1,
         })
         self.assertEqual(payload['automatic_columns'], ['Жинси'])
-        self.assertEqual(payload['cyrillic_mismatch_count'], 0)
-        self.assertEqual(len(payload['latin_columns']), len(LATIN_FIELDS))
+        self.assertEqual(payload['latin_columns'], self.HEADERS[1:])
         self.akbar.refresh_from_db()
         self.assertEqual(self.akbar.first_name_latin, '')
 
     def test_import_writes_every_latin_value_to_its_own_place_and_leaves_cyrillic_alone(self):
-        row = self.akbar_row()
-        row[1] = 'Акбаржон'   # «Исм (кирилл)» ўзгартирилган — у ёзилмайди, фақат огоҳлантирилади
-
-        response = self.post([self.HEADERS, row])
+        response = self.post([self.HEADERS, self.akbar_row()])
 
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(response.json()['cyrillic_mismatches'], ['2-қатор (табель 005400): «Исм (кирилл)» базада «Акбар», файлда «Акбаржон».'])
         self.akbar.refresh_from_db()
         self.department.refresh_from_db()
         self.section.refresh_from_db()
@@ -333,14 +327,17 @@ class LatinImportTests(TestCase):
         # Кириллча маълумот ўзгармайди.
         self.assertEqual((self.akbar.first_name, self.department.name, self.section.name), ('Акбар', '4-Цех', 'Лаборатория'))
 
-    def test_the_export_file_with_added_latin_columns_works(self):
-        """«Excel экспорти» сарлавҳалари белгисиз («Исм») — улар кириллча; қўшилган «Исм (лотин)» ёзилади."""
-        response = self.post([['№', 'Табель рақами', 'Исм', 'Исм (лотин)', 'Туғилган сана'], [1, '005400', 'Акбар', 'Akbar', '01.01.1990']])
+    def test_cyrillic_and_other_columns_are_skipped_and_named(self):
+        """Кириллча устунлар («Исм», «Исм (кирилл)») ўқилмайди — кириллча маълумот импортда ҳеч қачон ўзгармайди."""
+        response = self.post([
+            ['№', 'Табель рақами', 'Исм', 'Исм (кирилл)', 'Исм (лотин)', 'Туғилган сана'],
+            [1, '005400', 'Акбаржон', 'Акбаржон', 'Akbar', '01.01.1990'],
+        ])
 
         self.assertEqual(response.status_code, 200, response.content)
         payload = response.json()
-        self.assertEqual((payload['cyrillic_columns'], payload['latin_columns']), (['Исм (кирилл)'], ['Исм (лотин)']))
-        self.assertEqual(payload['ignored_columns'], ['№', 'Туғилган сана'])
+        self.assertEqual(payload['latin_columns'], ['Исм (лотин)'])
+        self.assertEqual(payload['ignored_columns'], ['№', 'Исм', 'Исм (кирилл)', 'Туғилган сана'])
         self.akbar.refresh_from_db()
         self.assertEqual((self.akbar.first_name, self.akbar.first_name_latin), ('Акбар', 'Akbar'))
 
@@ -378,7 +375,7 @@ class LatinImportTests(TestCase):
         self.assertEqual(self.akbar.surname_latin, 'ALIŞER ÖĞLI')
 
     def test_a_cyrillic_value_in_a_latin_column_is_an_error_and_nothing_is_saved(self):
-        response = self.post([self.HEADERS, self.akbar_row(), ['77', 'Олим', 'Олим']])
+        response = self.post([self.HEADERS, self.akbar_row(), ['77', 'Олим']])
 
         self.assertEqual(response.status_code, 400)
         errors = response.json()['errors']
@@ -438,7 +435,7 @@ class LatinImportTests(TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(api.get(TEMPLATE_URL).status_code, 403)
 
-    def test_the_template_has_cyrillic_values_and_only_entered_latin_ones(self):
+    def test_the_template_has_the_tabels_and_only_entered_latin_values(self):
         self.akbar.first_name_latin = 'Akbarjon'
         self.akbar.save()
 
@@ -450,13 +447,12 @@ class LatinImportTests(TestCase):
         rows = list(workbook['Ходимлар'].iter_rows(values_only=True))
         self.assertEqual(list(rows[0]), self.HEADERS)
         by_tabel = {row[0]: row for row in rows[1:]}
-        self.assertEqual(by_tabel['005400'][1:7], ('Акбар', 'Akbarjon', 'Фазилов', None, 'Алишерович', None))
-        self.assertEqual(by_tabel['005400'][7:9], ('4-Цех', None))   # автоматик ўгириб тўлдирилмайди
-        latin_cells = [value for row in rows[1:] for value in row[2::2]]
-        self.assertFalse(any(has_cyrillic(value) for value in latin_cells))
-        # Шаблонни ўзгартирмай қайта юкласа ҳам ишлайди: ҳеч нарса ўзгармайди, огоҳлантириш йўқ.
+        self.assertEqual(set(by_tabel), {'005400', '77'})
+        self.assertEqual(by_tabel['005400'][1:5], ('Akbarjon', None, None, None))   # автоматик ўгириб тўлдирилмайди
+        self.assertFalse(any(has_cyrillic(value) for row in rows[1:] for value in row))   # кириллча қиймат йўқ
+        # Шаблонни ўзгартирмай қайта юкласа ҳам ишлайди: ҳеч нарса ўзгармайди.
         payload = self.api.post(IMPORT_URL, {'excel_file': SimpleUploadedFile('t.xlsx', response.content), 'dry_run': 'true'}, format='multipart').json()
-        self.assertEqual((sum(payload['changes'].values()), payload['cyrillic_mismatch_count']), (0, 0))
+        self.assertEqual((sum(payload['changes'].values()), payload['ignored_columns']), (0, []))
 
     def test_the_page_has_the_button_and_the_column_list(self):
         web = Client(HTTP_HOST='192.168.101.6')
@@ -470,8 +466,8 @@ class LatinImportTests(TestCase):
         modal = html[html.index('id="latinImportModal"'):html.index('id="phoneImportModal"')]
         self.assertIn(f'<span data-no-translit>{TABEL_HEADER}</span>', modal)
         for field in LATIN_FIELDS:
-            self.assertIn(f'<span data-no-translit>{field.cyrillic_header}</span>', modal)
             self.assertIn(f'<span data-no-translit>{field.latin_header}</span>', modal)
+        self.assertNotIn('(кирилл)', modal)
         self.assertIn('<span data-no-translit>Жинси, Ҳолати</span>', modal)
         self.assertNotIn('автоматик ўгириб', modal)
         self.assertIn(f"apiRequest('{IMPORT_URL.removeprefix('/api')}'", html)
