@@ -125,9 +125,9 @@
                     </div>
                 </div>
 
-                {# Иккинчи ёзув (таҳрирлаш саҳифасидагидек): лотин тилида — кириллча (мажбурий), кирилл тилида — лотинча. #}
+                {# Фақат лотин тилида: кириллча (мажбурий) майдонлар шу картада. Кирилл тилида лотинча карта йўқ (2026-12-15, фойдаланувчи). #}
+                {% if latin_edit %}
                 <div id="otherScriptCard" class="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
-                    {% if latin_edit %}
                     <h4 class="mb-2 text-sm font-bold uppercase tracking-wider text-slate-700"><i class="fas fa-language mr-2 text-[var(--info)]"></i>Кирилл алифбосида</h4>
                     <p class="text-sm text-slate-500">
                         Асосий маълумот: «<span data-no-translit>Ўзбек (кирилл)</span>» тилида, Excel файлларда ва бошқа тизимларда шу
@@ -151,32 +151,8 @@
                             <input type="text" id="position" required class="table-filter">
                         </div>
                     </div>
-                    {% else %}
-                    <h4 class="mb-2 text-sm font-bold uppercase tracking-wider text-slate-700"><i class="fas fa-language mr-2 text-[var(--info)]"></i>Лотин алифбосида</h4>
-                    <p class="text-sm text-slate-500">
-                        Сайтнинг «Özbek (lotin)» тили учун, янги алифбода (Ö ö, Ğ ğ, Ş ş, Ç ç). Бўш қолса, лотин тилида ҳам кириллчаси
-                        кўрсатилади: маълумот автоматик ўгирилмайди. Эски ёзув (oʻ, gʻ, sh, ch) сақлашда янги алифбога ўтказилади.
-                    </p>
-                    <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-                        <div>
-                            <label class="mb-2 block text-sm font-bold text-slate-700">Исм</label>
-                            <input type="text" id="first_name_latin" placeholder="Лотин алифбосида" class="table-filter" autocomplete="off">
-                        </div>
-                        <div>
-                            <label class="mb-2 block text-sm font-bold text-slate-700">Фамилия</label>
-                            <input type="text" id="last_name_latin" placeholder="Лотин алифбосида" class="table-filter" autocomplete="off">
-                        </div>
-                        <div>
-                            <label class="mb-2 block text-sm font-bold text-slate-700">Отасининг исми</label>
-                            <input type="text" id="surname_latin" placeholder="Лотин алифбосида" class="table-filter" autocomplete="off">
-                        </div>
-                        <div>
-                            <label class="mb-2 block text-sm font-bold text-slate-700">Лавозим</label>
-                            <input type="text" id="position_latin" placeholder="Лотин алифбосида" class="table-filter" autocomplete="off">
-                        </div>
-                    </div>
-                    {% endif %}
                 </div>
+                {% endif %}
             </div>
 
             <div class="panel-card rounded-[28px] p-6">
@@ -719,9 +695,13 @@
         ['first_name', 'last_name', 'surname', 'tabel_number', 'gender', 'date_of_birth', 'position', 'grade', 'boss_full_name', 'special_clothing_size', 'clothe_size', 'shoe_size', 'jacket_size', 'tshirt_size', 'date_of_employment', 'work_schedule_id', 'position_category_id', 'employee_category_id', 'phone_number_1', 'phone_number_2'].forEach(id => {
             formData.append(id, document.getElementById(id).value);
         });
-        // Лотинча (янги алифбо): бўш — лотин тилида кириллчаси кўрсатилади; эски ёзув (sh, ch, oʻ) серверда ўтказилади.
+        // Лотинча (янги алифбо) — фақат лотин тилида саҳифада бор: бўш — лотин тилида кириллчаси кўрсатилади;
+        // эски ёзув (sh, ch, oʻ) серверда ўтказилади.
         ['first_name_latin', 'last_name_latin', 'surname_latin', 'position_latin'].forEach(id => {
-            formData.append(id, document.getElementById(id).value.trim());
+            const field = document.getElementById(id);
+            if (field) {
+                formData.append(id, field.value.trim());
+            }
         });
 
         const autoLogin = _generateLogin(

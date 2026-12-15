@@ -203,12 +203,12 @@ class LanguageSwitchTests(TestCase):
     def test_the_edit_page_never_marks_inputs_for_transliteration(self):
         """Таҳрирлашда майдон қийматлари — маълумот: улар ўгирилса, кириллча базага лотинча ёзилиб қоларди."""
         employee = Employee.objects.create(first_name='Акбар', last_name='Фазилов', tabel_number='L-10')
+        self.client.cookies[LANG_COOKIE] = 'latn'
 
         html = self.client.get(f'/employees/{employee.slug}/edit/').content.decode()
 
         self.assertNotIn('data-translit-values', html)
-        self.assertIn('id="first_name_latin"', html)
-        self.assertIn('placeholder="Лотин алифбосида"', html)
+        self.assertIn('id="first_name_latin" value="" placeholder="Лотин алифбосида"', html)
         self.assertNotIn('Akbar', html)   # бўш лотинча майдонга автоматик ўгирилгани таклиф қилинмайди
 
     def edit_page_employee(self):
@@ -244,17 +244,28 @@ class LanguageSwitchTests(TestCase):
         self.assertIn('const latinEdit = true;', html)
         self.assertNotIn('data-translit-values', html)
 
-    def test_in_cyrillic_mode_the_edit_page_is_unchanged(self):
+    def test_in_cyrillic_mode_the_edit_page_has_only_cyrillic_names(self):
+        """2026-12-15: фойдаланувчи кирилл тилидаги «Лотин алифбосида» картасини олиб ташлашни сўради — кирилл тилида
+        фақат кириллча. Лотинчаси лотин тилида (юқоридаги майдонлар) ёки Excel орқали киритилади."""
         employee = self.edit_page_employee()
 
         html = self.client.get(f'/employees/{employee.slug}/edit/').content.decode()
 
-        top = html[html.index('id="employeePageForm"'):html.index('id="otherScriptCard"')]
-        card = html[html.index('id="otherScriptCard"'):html.index('Ходимнинг бўлинмаси')]
-        self.assertIn('id="first_name" value="Шукрулла" required', top)
-        self.assertIn('Лотин алифбосида', card)
-        self.assertIn('id="first_name_latin" value="Şukrulla"', card)
+        self.assertIn('id="first_name" value="Шукрулла" required', html)
+        self.assertNotIn('id="otherScriptCard"', html)
+        self.assertNotIn('>Лотин алифбосида</h4>', html)
+        for name in ('first_name', 'last_name', 'surname', 'position'):
+            self.assertNotIn(f'id="{name}_latin"', html)
+        self.assertNotIn('Şukrulla', html)
         self.assertIn('const latinEdit = false;', html)
+
+        # Саҳифа лотинча майдонларни юбормайди: кириллчани сақлаш киритилган лотинчани ўчирмайди.
+        api = APIClient()
+        api.force_authenticate(user=self.admin)
+        response = api.patch(f'/api/employees/{employee.slug}/', {'first_name': 'Шукрулло', 'position': 'Бош мутахассис'}, format='multipart')
+        self.assertEqual(response.status_code, 200, response.content)
+        employee.refresh_from_db()
+        self.assertEqual((employee.first_name, employee.first_name_latin, employee.position_latin), ('Шукрулло', 'Şukrulla', 'Bölim boşliği'))
 
     def test_saving_with_the_latin_boss_shown_keeps_the_cyrillic_boss(self):
         """Лотин тилида «Цех раҳбари» майдонида лотинчаси туради ва сақлашда юборилади: цех id билан танланганда сервер
@@ -671,10 +682,13 @@ class BothScriptsInEditFormsTests(TestCase):
         for name in ('first_name', 'last_name', 'surname', 'position'):
             self.assertEqual((latin.count(f'id="{name}"'), latin.count(f'id="{name}_latin"')), (1, 1), name)
 
-        cyrillic = self.page('/employees/create/')
-        top = cyrillic[cyrillic.index('id="employeeCreateForm"'):cyrillic.index('id="otherScriptCard"')]
-        self.assertIn('id="first_name" required', top)
-        self.assertIn('Лотин алифбосида', cyrillic[cyrillic.index('id="otherScriptCard"'):])
+        cyrillic = self.page('/employees/create/')   # кирилл тилида фақат кириллча: лотинча карта йўқ
+        self.assertIn('id="first_name" required', cyrillic)
+        self.assertNotIn('id="otherScriptCard"', cyrillic)
+        for name in ('first_name', 'last_name', 'surname', 'position'):
+            self.assertNotIn(f'id="{name}_latin"', cyrillic)
+        source = (settings.BASE_DIR / 'employees' / 'templates' / 'employee_create.html').read_text(encoding='utf-8')
+        self.assertIn('const field = document.getElementById(id);\n            if (field) {', source.replace('\r\n', '\n'))
 
     def test_a_new_employee_can_be_created_with_latin_values(self):
         response = self.api.post('/api/employees/', {
