@@ -141,21 +141,35 @@ def tabel_text(value):
 
 
 def read_rows(uploaded_file):
-    """(сарлавҳа қатори рақами, сарлавҳалар, маълумот қаторлари) — «Ходимлар»/«Xodimlar» варағидан, бўлмаса биринчисидан."""
+    """(сарлавҳа қатори рақами, сарлавҳалар, маълумот қаторлари) — «Ходимлар»/«Xodimlar» варағидан, бўлмаса биринчисидан.
+
+    Файл охиридаги бўш қаторлар ташланади. Excel'да бутун устунлар нусхаланса, маълумотдан пастдаги бўш, лекин
+    форматланган катаклар 1 048 576-қаторгача сақланади: 3 минг ходимли файл 37 MB бўлган (2026-12-15). Улар
+    рўйхатга олинмайди (хотира) ва MAX_ROWS чегарасига саналмайди. Ўртадаги бўш қаторлар қолади: қатор рақамлари
+    (хато хабарларида) Excel'дагидек бўлсин."""
     try:
         workbook = load_workbook(uploaded_file, read_only=True, data_only=True)
     except Exception as exc:   # openpyxl турли хатолар беради: бузилган zip, xls, csv…
         raise LatinImportError('Excel файлни ўқиб бўлмади: .xlsx форматидаги файлни танланг.') from exc
+    header_row, headers, rows, blank = None, None, [], 0
     try:
         sheet = next((workbook[name] for name in SHEET_NAMES if name in workbook.sheetnames), workbook.worksheets[0])
-        rows = list(sheet.iter_rows(values_only=True))
+        for number, row in enumerate(sheet.iter_rows(values_only=True), start=1):
+            if not any(_cell_text(cell) for cell in row):
+                blank += 1
+                continue
+            if headers is None:
+                header_row, headers = number, [_cell_text(cell) for cell in row]
+            else:
+                rows.extend([()] * blank)   # ўртадаги бўш қаторлар: кейинги қаторларнинг рақами силжимасин
+                rows.append(row)
+            blank = 0
     finally:
         workbook.close()
 
-    for index, row in enumerate(rows):
-        if any(_cell_text(cell) for cell in row):
-            return index + 1, [_cell_text(cell) for cell in row], rows[index + 1:]
-    raise LatinImportError('Файл бўш.')
+    if headers is None:
+        raise LatinImportError('Файл бўш.')
+    return header_row, headers, rows
 
 
 class LatinImport:

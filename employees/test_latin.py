@@ -15,7 +15,7 @@ from django.test import Client, TestCase
 from rest_framework.test import APIClient
 
 from .latin import _LETTERS, LANG_COOKIE, add_override, employee_latin_full_name, old_latin_to_new, to_latin
-from .latin_import import FIELD_BY_KEY, LATIN_FIELDS, SCRIPT_CYRILLIC, SCRIPT_LATIN, TABEL_HEADER, parse_header
+from .latin_import import FIELD_BY_KEY, LATIN_FIELDS, MAX_ROWS, SCRIPT_CYRILLIC, SCRIPT_LATIN, TABEL_HEADER, parse_header
 from .models import (
     Department, Employee, EmployeeCategory, PositionCategory, ROLE_ADMIN, ROLE_USER, Section, UserProfile, WorkSchedule,
 )
@@ -456,6 +456,57 @@ class LatinImportTests(TestCase):
         self.akbar.refresh_from_db()
         self.olim.refresh_from_db()
         self.assertEqual((self.akbar.first_name_latin, self.akbar.last_name_latin, self.olim.first_name_latin), ('Akbar', 'Fazilov', 'Olim'))
+
+    def post_workbook(self, workbook, dry_run=False):
+        buffer = BytesIO()
+        workbook.save(buffer)
+        return self.api.post(IMPORT_URL, {'excel_file': SimpleUploadedFile('t.xlsx', buffer.getvalue()),
+                                          'dry_run': 'true' if dry_run else 'false'}, format='multipart')
+
+    def test_formatted_empty_rows_below_the_data_are_not_rows(self):
+        """2026-12-15: бутун устунлар нусхаланган — 3 минг ходимдан пастда 1 048 576-қаторгача бўш, лекин форматланган
+        катаклар (37 MB, nginx 413). Кичикроқ шундай файл «10000 тадан ортиқ қатор» хатосини берарди."""
+        workbook = openpyxl.Workbook()
+        sheet = workbook.active
+        sheet.append(self.HEADERS)
+        sheet.append(['005400', 'Akbar'])
+        sheet.append(['77', 'Olim'])
+        for row in range(4, MAX_ROWS + 100):
+            for column in (1, 2):
+                sheet.cell(row=row, column=column).number_format = '@'   # қиймати йўқ, фақат формат
+        self.assertGreater(sheet.max_row, MAX_ROWS)
+
+        response = self.post_workbook(workbook, dry_run=True)
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual((response.json()['rows'], response.json()['matched']), (2, 2))
+
+    def test_empty_rows_between_the_data_keep_the_excel_row_numbers(self):
+        workbook = openpyxl.Workbook()
+        sheet = workbook.active
+        sheet.append(self.HEADERS)
+        sheet.append(['005400', 'Akbar'])
+        sheet.append([])
+        sheet.append([])
+        sheet.append(['77', 'Олим'])   # 5-қатор: кириллча — хато
+
+        response = self.post_workbook(workbook, dry_run=True)
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual([(error['row'], error['tabel_number']) for error in response.json()['errors']], [(5, '77')])
+
+    def test_a_file_over_the_nginx_limit_is_explained_before_it_is_sent(self):
+        limits = {re.search(r'client_max_body_size (\d+)M;', (settings.BASE_DIR / name).read_text(encoding='utf-8')).group(1)
+                  for name in ('nginx.conf', 'nginx.standalone.conf')}
+        base = (settings.BASE_DIR / 'employees' / 'templates' / 'base.html').read_text(encoding='utf-8')
+        self.assertIn(f"const UPLOAD_LIMIT_MB = {limits.pop()};", base)
+        self.assertFalse(limits)   # иккала nginx конфигурациясида чегара бир хил
+        self.assertIn('response.status === 413 ?', base)   # nginx'нинг HTML саҳифаси ўрнига тушунарли хабар
+
+        page = (settings.BASE_DIR / 'employees' / 'templates' / 'employees_list.html').read_text(encoding='utf-8')
+        submit = page[page.index('async function submitLatinImport'):page.index('function renderLatinImportResult')]
+        self.assertLess(submit.index('file.size > UPLOAD_LIMIT_MB * 1024 * 1024'), submit.index('apiRequest('))
+        self.assertIn('Ctrl+Shift+↓', submit)
 
     def test_the_page_has_the_button_and_the_column_list(self):
         web = Client(HTTP_HOST='192.168.101.6')

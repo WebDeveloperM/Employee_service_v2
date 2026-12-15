@@ -346,6 +346,7 @@
 
     <script>
         const API_BASE = '/api';
+        const UPLOAD_LIMIT_MB = 30;   // nginx.conf / nginx.standalone.conf: client_max_body_size 30M
 
         function toggleSidebar() {
             const sidebar = document.getElementById('appSidebar');
@@ -483,7 +484,9 @@
             window.Latin?.collect(data);   // лотин тилида: жавобдаги лотинча номлар (first_name_latin, …) луғатга тушади
 
             if (!response.ok) {
-                const message = extractApiErrorMessage(data) || 'Сўров бажарилмади';
+                // 413 — nginx'нинг HTML саҳифаси (client_max_body_size 30M), JSON эмас: хабарни ўзимиз берамиз.
+                const message = extractApiErrorMessage(data)
+                    || (response.status === 413 ? `Файл жуда катта: ${UPLOAD_LIMIT_MB} MB дан ошмаслиги керак.` : 'Сўров бажарилмади');
                 showToast(message, 'error');
                 const error = new Error(message);
                 error.responseData = data;

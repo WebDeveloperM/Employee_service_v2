@@ -1363,6 +1363,17 @@
         if (latinImportInProgress) {
             return;
         }
+        if (file.size > UPLOAD_LIMIT_MB * 1024 * 1024) {
+            // nginx 413 қайтаради. Одатий сабаб: бутун устунлар нусхаланган — маълумотдан пастдаги бўш, лекин
+            // форматланган катаклар 1 048 576-қаторгача сақланган (3 минг ходимли файл 37 MB бўлган).
+            const message = `Файл ҳажми ${(file.size / 1024 / 1024).toFixed(1)} MB — ${UPLOAD_LIMIT_MB} MB дан катта. `
+                + 'Одатда сабаб — маълумотдан пастдаги бўш, лекин форматланган қаторлар (Excel уларни ҳам сақлайди). '
+                + 'Охирги тўлдирилган қатордан кейинги қатор рақамини босинг, Ctrl+Shift+↓, кейин Ctrl+− '
+                + '(белгиланган қаторларни ўчириш), файлни сақлаб, қайта танланг.';
+            showToast(`Файл жуда катта: ${UPLOAD_LIMIT_MB} MB дан ошмаслиги керак.`, 'error');
+            renderLatinImportErrors({ message });
+            return;
+        }
 
         const button = document.getElementById(dryRun ? 'latinImportCheckButton' : 'latinImportStartButton');
         const formData = new FormData();
