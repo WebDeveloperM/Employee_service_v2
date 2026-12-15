@@ -29,9 +29,11 @@ from .staff import (
     occupied_rate,
     parse_staff_rate,
     plain_number,
+    position_latin_names,
     remove_employee_from_position,
     remove_employee_from_section,
     section_employees,
+    staff_position_latin,
     unit_position_options,
     unit_totals,
     vacant_places,
@@ -137,7 +139,7 @@ def position_employees_payload(position, employees, request, message):
         'position': {
             'id': position.pk,
             'name': position.name,
-            'name_latin': position.name_latin,   # лотин тилида «Ходимлар» ойнаси сарлавҳаси (Latin.collect)
+            'name_latin': staff_position_latin(position),   # лотин тилида «Ходимлар» ойнаси сарлавҳаси (Latin.collect)
             'unit_name': unit_name,
             'staff_count': position.staff_count,
             'occupied': plain_number(occupied),
@@ -381,6 +383,7 @@ class StaffPositionEmployeesBulkTemplateView(APIView):
                 raise ValidationError({'detail': 'Баъзи ходимлар топилмади ёки фаол эмас. Рўйхатни янгилаб, қайта уриниб кўринг.'})
 
             added = 0
+            latin_names = None if position.name_latin else position_latin_names()   # ҳар ходим учун қайта ҳисобламаслик
             for employee_id, rate in chosen.items():
                 employee = found[employee_id]
                 members = employees_of_position(position)
@@ -390,7 +393,7 @@ class StaffPositionEmployeesBulkTemplateView(APIView):
                 if problem:
                     # Транзакция бекор бўлади: олдинги ходимлар ҳам қўшилмайди.
                     raise ValidationError({'detail': f'«{employee}» қўшилмади. {problem} Ҳеч ким қўшилмади.'})
-                assign_employee_to_position(employee, position, rate)
+                assign_employee_to_position(employee, position, rate, latin_names)
                 added += 1
             if not added:
                 raise ValidationError({'detail': 'Танланган ходимлар аллақачон шу лавозимда.'})

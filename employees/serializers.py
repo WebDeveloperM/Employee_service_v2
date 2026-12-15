@@ -15,7 +15,7 @@ from .latin import clean_latin_value
 from .permissions import is_admin, is_service_api_request
 from .replacements import ReplacementError, clear_replacement, resolve_substitute, set_replacement
 from .sections_tree import MAX_SECTION_DEPTH, SectionIndex
-from .staff import collect_staff_stats, is_no_staff_section_name, plain_number, vacant_places
+from .staff import collect_staff_stats, is_no_staff_section_name, normalize_position, plain_number, position_latin_names, vacant_places
 from .thumbnails import thumbnail_url
 
 from django.contrib.auth.models import User as AuthUser
@@ -542,6 +542,17 @@ class StaffPositionSerializer(serializers.ModelSerializer):
         if stats is None:
             stats = self.context['staff_stats'] = collect_staff_stats()
         return stats.occupied_for(obj)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # Лотинчаси киритилмаган бўлса — шу номли ходим лавозимининг лотинчаси (Excel импортидан; staff.staff_position_latin):
+        # лотин тилида штат саҳифаси шуни кўрсатади, таҳрирлаш ойнасида эса у тайёр туради. Рўйхат учун бир марта ҳисобланади.
+        if not data.get('name_latin'):
+            names = self.context.get('position_latin_names')
+            if names is None:
+                names = self.context['position_latin_names'] = position_latin_names()
+            data['name_latin'] = names.get(normalize_position(instance.name), '')
+        return data
 
     def get_occupied(self, obj):
         # Сумма долей ставки (1 + 0,5): числом, 3 а не 3.0.

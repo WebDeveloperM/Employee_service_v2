@@ -5,6 +5,7 @@
 """
 import json
 import re
+from decimal import Decimal
 from io import BytesIO
 
 import openpyxl
@@ -17,7 +18,7 @@ from rest_framework.test import APIClient
 from .latin import _LETTERS, LANG_COOKIE, add_override, employee_latin_full_name, old_latin_to_new, to_latin
 from .latin_import import FIELD_BY_KEY, LATIN_FIELDS, MAX_ROWS, SCRIPT_CYRILLIC, SCRIPT_LATIN, TABEL_HEADER, parse_header
 from .models import (
-    Department, Employee, EmployeeCategory, PositionCategory, ROLE_ADMIN, ROLE_USER, Section, UserProfile, WorkSchedule,
+    Department, Employee, EmployeeCategory, PositionCategory, ROLE_ADMIN, ROLE_USER, Section, StaffPosition, UserProfile, WorkSchedule,
 )
 
 LATIN_JS = settings.BASE_DIR / 'employees' / 'static' / 'app' / 'latin.js'
@@ -722,3 +723,81 @@ class BothScriptsInEditFormsTests(TestCase):
         self.assertIn(removed.status_code, (200, 204), removed.content)
         employee.refresh_from_db()
         self.assertEqual((employee.position, employee.position_latin), ('', ''))
+
+    def test_staff_positions_without_latin_show_the_latin_their_employees_already_have(self):
+        """2026-12-15: штат саҳифаси лотин тилида кириллча қоларди — StaffPosition.name_latin янги ва бўш. Ходимларнинг
+        лавозими эса Excel'дан лотинча киритилган: шу номли штат лавозими уни кўрсатади (автоматик ўгириш эмас)."""
+        for position, latin in (('Етакчи мутахассис', 'Yetakçi mutaxassis'), ('етакчи  мутахассис ', 'Yetakçi mutaxassis'),
+                                ('Етакчи мутахассис', 'Etakchi'), ('Юрист', 'Yurist')):
+            Employee.objects.create(first_name='Ходим', last_name='Бошқа', tabel_number=f'O-{Employee.objects.count()}',
+                                    position=position, position_latin=latin)
+        specialist = StaffPosition.objects.create(department=self.department, name='Етакчи мутахассис', staff_count=3)
+        StaffPosition.objects.create(department=self.department, name='Бўлим бошлиғи', name_latin='Bölim boşliği')
+        driver = StaffPosition.objects.create(department=self.department, name='Ҳайдовчи', staff_count=2)
+
+        listed = self.api.get(self.POSITIONS_URL, {'department_id': self.department.pk})
+
+        self.assertEqual(listed.status_code, 200, listed.content)
+        self.assertEqual([(item['name'], item['name_latin']) for item in listed.json()['data']], [
+            ('Етакчи мутахассис', 'Yetakçi mutaxassis'),   # кўпроқ ходимдагиси; катта-кичик ҳарф ва бўшлиқ фарқ қилмайди
+            ('Бўлим бошлиғи', 'Bölim boşliği'),            # ўзида киритилгани
+            ('Ҳайдовчи', ''),                              # ҳеч ким киритмаган: кириллчасича қолади
+        ])
+
+        newcomer = Employee.objects.create(first_name='Янги', last_name='Ходим', tabel_number='O-new', position='Ишчи', position_latin='Işçi')
+        response = self.api.post(f'{self.POSITIONS_URL}{specialist.pk}/employees/', {'employee_id': newcomer.pk}, format='json')
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()['position']['name_latin'], 'Yetakçi mutaxassis')
+        newcomer.refresh_from_db()
+        self.assertEqual(newcomer.position_latin, 'Yetakçi mutaxassis')
+
+        # Ҳеч ким лотинчасини киритмаган лавозимга ўтса — эски лавозимнинг лотинчаси ёпишиб қолмайди.
+        response = self.api.post(f'{self.POSITIONS_URL}{driver.pk}/employees/', {'employee_id': newcomer.pk}, format='json')
+        self.assertEqual(response.status_code, 201, response.content)
+        newcomer.refresh_from_db()
+        self.assertEqual((newcomer.position, newcomer.position_latin), ('Ҳайдовчи', ''))
+
+    def test_assigning_keeps_the_latin_the_employee_already_has_for_that_position(self):
+        """Олдинги ўзгаришда биринчи марта бириктириш (StaffPosition.name_latin бўш) Excel'дан киритилган лотинчани ўчирарди."""
+        lawyer = StaffPosition.objects.create(department=self.department, name='Юрист')
+        employee = Employee.objects.create(first_name='Олим', last_name='Каримов', tabel_number='O-law', position='юрист', position_latin='Yurist')
+
+        response = self.api.post(f'{self.POSITIONS_URL}{lawyer.pk}/employees/', {'employee_id': employee.pk}, format='json')
+
+        self.assertEqual(response.status_code, 201, response.content)
+        employee.refresh_from_db()
+        self.assertEqual((employee.position, employee.position_latin), ('Юрист', 'Yurist'))
+
+    def test_changing_the_rate_keeps_the_employees_own_latin(self):
+        """Улушни ўзгартириш ходимни ўша лавозимга қайта ёзади: унинг лотинчаси кўпчиликдагига алмашмасин."""
+        lawyer = StaffPosition.objects.create(department=self.department, name='Юрист', staff_count=3)
+        for index in range(2):
+            Employee.objects.create(first_name='Ҳасан', last_name=f'Юристов{index}', tabel_number=f'O-l{index}', position='Юрист', position_latin='Yurist')
+        employee = Employee.objects.create(first_name='Олим', last_name='Каримов', tabel_number='O-own', position='Юрист', position_latin='Yurist-maslahatçi')
+        self.assertEqual(self.api.post(f'{self.POSITIONS_URL}{lawyer.pk}/employees/', {'employee_id': employee.pk}, format='json').status_code, 201)
+
+        response = self.api.put(f'{self.POSITIONS_URL}{lawyer.pk}/employees/{employee.pk}/', {'staff_rate': '0.5'}, format='json')
+
+        self.assertEqual(response.status_code, 200, response.content)
+        employee.refresh_from_db()
+        self.assertEqual((employee.staff_rate, employee.position_latin), (Decimal('0.5'), 'Yurist-maslahatçi'))
+        # Штатда киритилган лотинча эса ҳаммага бир хил бўлади.
+        lawyer.name_latin = 'Yurist'
+        lawyer.save(update_fields=['name_latin'])
+        self.assertEqual(self.api.put(f'{self.POSITIONS_URL}{lawyer.pk}/employees/{employee.pk}/', {'staff_rate': '1'}, format='json').status_code, 200)
+        employee.refresh_from_db()
+        self.assertEqual(employee.position_latin, 'Yurist')
+
+    def test_bulk_add_gives_each_employee_the_latin_of_the_position(self):
+        lawyer = StaffPosition.objects.create(department=self.department, name='Юрист', staff_count=3)
+        Employee.objects.create(first_name='Ҳасан', last_name='Юристов', tabel_number='O-l0', position='Юрист', position_latin='Yurist')
+        own = Employee.objects.create(first_name='Олим', last_name='Каримов', tabel_number='O-own', position='юрист', position_latin='Yurist-maslahatçi')
+        other = Employee.objects.create(first_name='Вали', last_name='Валиев', tabel_number='O-oth', position='Ҳайдовчи', position_latin='Haydovçi')
+
+        response = self.api.post(f'{self.POSITIONS_URL}{lawyer.pk}/employees/bulk/', {'items': [{'employee_id': own.pk}, {'employee_id': other.pk}]}, format='json')
+
+        self.assertEqual(response.status_code, 201, response.content)
+        own.refresh_from_db()
+        other.refresh_from_db()
+        self.assertEqual((own.position, own.position_latin), ('Юрист', 'Yurist-maslahatçi'))
+        self.assertEqual((other.position, other.position_latin), ('Юрист', 'Yurist'))

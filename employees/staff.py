@@ -6,7 +6,7 @@
 Каждый сотрудник занимает свою долю ставки (Employee.staff_rate: 1, 0,5 …): «занято» — сумма долей.
 """
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
@@ -44,6 +44,32 @@ def staff_tree_order(department):
 def normalize_position(value):
     """Название должности без лишних пробелов и регистра, чтобы «Слесарь  » == «слесарь»."""
     return ' '.join(str(value or '').split()).casefold()
+
+
+def position_latin_names():
+    """Ходимлар лавозимининг киритилган лотинчаси (Excel импорти ёки карточка) номи бўйича: {normalize_position(ном): лотинча}.
+
+    Бир номга турлича ёзилган бўлса — кўпроқ ходимдагиси (тенг бўлса — алифбо бўйича биринчиси). Автоматик ўгириш эмас:
+    фақат фойдаланувчи киритган қийматлар.
+    """
+    counts = defaultdict(Counter)
+    rows = Employee.objects.filter(is_deleted=False).exclude(position_latin='').values_list('position', 'position_latin')
+    for name, latin in rows:
+        counts[normalize_position(name)][latin] += 1
+    return {name: min(counter.items(), key=lambda item: (-item[1], item[0]))[0] for name, counter in counts.items()}
+
+
+def staff_position_latin(position, names=None):
+    """Штат лавозимининг лотинчаси: ўзида киритилгани, бўлмаса — шу номли ходим лавозимининг лотинчаси.
+
+    2026-12-15: StaffPosition.name_latin янги (бўш) эди — лотин тилида штат саҳифаси кириллча қоларди, ходимни
+    лавозимга қўйиш эса унинг Excel'дан киритилган position_latin ини ўчирарди. names — position_latin_names() (рўйхат учун бир марта).
+    """
+    if position.name_latin:
+        return position.name_latin
+    if names is None:
+        names = position_latin_names()
+    return names.get(normalize_position(position.name), '')
 
 
 def position_unit(department_id, section_id):
@@ -328,18 +354,22 @@ def remove_employee_from_section(employee):
     employee.save(update_fields=['section', 'updated_at'])
 
 
-def assign_employee_to_position(employee, position, rate=None):
+def assign_employee_to_position(employee, position, rate=None, latin_names=None):
     """Назначить сотрудника на должность: цех, отдел и название должности берутся из штатной единицы.
 
     Сотрудник привязывается именно к этой строке (staff_position): среди одноимённых должностей
     он остаётся там, куда его добавили. rate — доля ставки (None — оставить прежнюю, например при переводе).
     Другие поля (в том числе «Дата изменения должности») не трогаем.
+    latin_names — position_latin_names(), если назначаем сразу многих (чтобы не считать для каждого).
     """
+    same_name = normalize_position(employee.position) == normalize_position(position.name)
     employee.department_id = position.department_id
     employee.section_id = position.section_id
     employee.position = position.name
-    # Лотинчаси ҳам штатдагидан (бўш бўлса — бўш: эски лавозимнинг лотинчаси янги лавозимга ёпишиб қолмасин).
-    employee.position_latin = position.name_latin
+    # Лотинчаси: штатда киритилгани; номи ўзгармаса — ходимнинг ўзиники (улушни ўзгартириш уни алмаштирмасин);
+    # бўлмаса шу номли ходимлардагиси. Ҳеч ким киритмаган бўлса — бўш: эски лавозимнинг лотинчаси янгисига ёпишмасин.
+    if position.name_latin or not (same_name and employee.position_latin):
+        employee.position_latin = staff_position_latin(position, latin_names)
     employee.staff_position = position
     if rate is not None:
         employee.staff_rate = rate
@@ -360,11 +390,12 @@ def remove_employee_from_position(employee):
 
 def unit_position_options(position, stats):
     """Все должности того же цеха/отдела с числом свободных мест — для перевода внутри единицы."""
+    names = position_latin_names()
     return [
         {
             'id': item.pk,
             'name': item.name,
-            'name_latin': item.name_latin,   # лотин тилида танлаш рўйхатида (Latin.collect)
+            'name_latin': staff_position_latin(item, names),   # лотин тилида танлаш рўйхатида (Latin.collect)
             'staff_count': item.staff_count,
             'vacant': vacant_places(item.staff_count, stats.occupied_for(item)),
         }
