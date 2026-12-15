@@ -30,7 +30,7 @@ class StaffPositionEmployeesTests(StaffTestCase):
         self.assertEqual(body['data'][0]['position'], 'слесарь')
         self.assertEqual(body['data'][0]['department'], '1 цех')
         self.assertEqual(body['position'], {
-            'id': position.pk, 'name': 'Слесарь', 'unit_name': '1 цех', 'staff_count': 5, 'occupied': 1, 'vacant': 4,
+            'id': position.pk, 'name': 'Слесарь', 'name_latin': '', 'unit_name': '1 цех', 'staff_count': 5, 'occupied': 1, 'vacant': 4,
         })
 
     def test_list_matches_the_occupied_count_of_the_positions_list(self):

@@ -211,6 +211,69 @@ class LanguageSwitchTests(TestCase):
         self.assertIn('placeholder="Лотин алифбосида"', html)
         self.assertNotIn('Akbar', html)   # бўш лотинча майдонга автоматик ўгирилгани таклиф қилинмайди
 
+    def edit_page_employee(self):
+        self.department.boss_full_name, self.department.boss_full_name_latin = 'Болтаев А.И.', 'Boltayev A.I.'
+        self.department.save()
+        return Employee.objects.create(
+            first_name='Шукрулла', last_name='Рўзиев', surname='Рахматович', position='Бўлим бошлиғи', tabel_number='7693',
+            first_name_latin='Şukrulla', last_name_latin='Röziev', position_latin='Bölim boşliği', department=self.department,
+        )
+
+    def test_in_latin_mode_the_edit_page_shows_the_latin_values_on_top(self):
+        """2026-12-15: лотин тилида таҳрирлаш саҳифасининг юқорисида кириллча исм-фамилия турарди («ШУКРУЛЛА»)."""
+        employee = self.edit_page_employee()
+        self.client.cookies[LANG_COOKIE] = 'latn'
+
+        html = self.client.get(f'/employees/{employee.slug}/edit/').content.decode()
+
+        for field in ('first_name', 'last_name', 'surname', 'position'):
+            for name in (field, f'{field}_latin'):
+                self.assertEqual(html.count(f'id="{name}"'), 1, name)   # saveEmployeePage иккаласини ҳам id бўйича юборади
+        top = html[html.index('id="employeePageForm"'):html.index('id="otherScriptCard"')]
+        card = html[html.index('id="otherScriptCard"'):html.index('Ходимнинг бўлинмаси')]
+        work = html[html.index('Ходимнинг бўлинмаси'):]
+        self.assertIn('id="first_name_latin" value="Şukrulla"', top)
+        self.assertIn('id="last_name_latin" value="Röziev"', top)
+        self.assertIn('id="surname_latin" value=""', top)        # киритилмаган: бўш (кириллчаси автоматик ўгирилмайди)
+        self.assertNotIn('id="first_name"', top)
+        self.assertIn('Кирилл алифбосида', card)
+        self.assertIn('id="first_name" value="Шукрулла" required', card)
+        self.assertIn('id="last_name" value="Рўзиев" required', card)
+        self.assertIn('id="position" value="Бўлим бошлиғи"', card)
+        self.assertIn('id="position_latin" value="Bölim boşliği"', work)
+        self.assertIn('const latinEdit = true;', html)
+        self.assertNotIn('data-translit-values', html)
+
+    def test_in_cyrillic_mode_the_edit_page_is_unchanged(self):
+        employee = self.edit_page_employee()
+
+        html = self.client.get(f'/employees/{employee.slug}/edit/').content.decode()
+
+        top = html[html.index('id="employeePageForm"'):html.index('id="otherScriptCard"')]
+        card = html[html.index('id="otherScriptCard"'):html.index('Ходимнинг бўлинмаси')]
+        self.assertIn('id="first_name" value="Шукрулла" required', top)
+        self.assertIn('Лотин алифбосида', card)
+        self.assertIn('id="first_name_latin" value="Şukrulla"', card)
+        self.assertIn('const latinEdit = false;', html)
+
+    def test_saving_with_the_latin_boss_shown_keeps_the_cyrillic_boss(self):
+        """Лотин тилида «Цех раҳбари» майдонида лотинчаси туради ва сақлашда юборилади: цех id билан танланганда сервер
+        бу майдонни ёзмаслиги керак, акс ҳолда кириллча раҳбарга лотинча ёзилиб қоларди."""
+        employee = self.edit_page_employee()
+        api = APIClient()
+        api.force_authenticate(user=self.admin)
+
+        response = api.patch(f'/api/employees/{employee.slug}/', {
+            'department_id': self.department.pk, 'boss_full_name': 'Boltayev A.I.', 'first_name': 'Шукрулла',
+            'first_name_latin': 'Shukrulla',
+        }, format='multipart')
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.department.refresh_from_db()
+        employee.refresh_from_db()
+        self.assertEqual((self.department.boss_full_name, self.department.boss_full_name_latin), ('Болтаев А.И.', 'Boltayev A.I.'))
+        self.assertEqual((employee.first_name, employee.first_name_latin), ('Шукрулла', 'Şukrulla'))   # эски ёзув → янги
+
 
 class DataIsNotTransliteratedTests(TestCase):
     """Маълумотнинг лотинчаси фақат киритилганидан: бўлмаса кириллчаси кўрсатилади (latin.js луғат орқали)."""
@@ -525,3 +588,123 @@ class LatinImportTests(TestCase):
         self.assertIn('<span data-no-translit>Жинси, Ҳолати</span>', modal)
         self.assertNotIn('автоматик ўгириб', modal)
         self.assertIn(f"apiRequest('{IMPORT_URL.removeprefix('/api')}'", html)
+
+
+class BothScriptsInEditFormsTests(TestCase):
+    """2026-12-15: цех, бўлим, тоифа, иш тартиби ва штат лавозими ойналарида кириллча ва лотинча майдонлар.
+    Сайт тилидагиси биринчи туради (partials/script_inputs.html)."""
+
+    POSITIONS_URL = '/api/template/staff/positions/'
+
+    def setUp(self):
+        self.admin = make_admin()
+        self.web = Client(HTTP_HOST='192.168.101.6')
+        self.web.force_login(self.admin)
+        self.api = APIClient()
+        self.api.force_authenticate(user=self.admin)
+        self.department = Department.objects.create(name='1-Цех', name_latin='1-Sex', boss_full_name='Норов Н.И.')
+
+    def page(self, url, lang='cyrl'):
+        self.web.cookies[LANG_COOKIE] = lang
+        response = self.web.get(url)
+        self.assertEqual(response.status_code, 200, url)
+        return response.content.decode()
+
+    def assert_pair(self, html, input_id, *, latin_first):
+        cyrillic, latin = html.index(f'id="{input_id}"'), html.index(f'id="{input_id}Latin"')
+        self.assertEqual(html.count(f'id="{input_id}"'), 1, input_id)
+        self.assertEqual(html.count(f'id="{input_id}Latin"'), 1, input_id)
+        self.assertEqual(latin < cyrillic, latin_first, input_id)
+
+    def test_every_name_input_has_its_latin_twin_and_the_site_language_comes_first(self):
+        employee = Employee.objects.create(first_name='Акбар', last_name='Фазилов', tabel_number='L-30', department=self.department)
+        pages = {
+            '/departments/': ['departmentName', 'departmentBoss', 'sectionName'],
+            '/staff/': ['positionName'],
+            f'/employees/{employee.slug}/edit/': ['inlineDepartmentName', 'inlineDepartmentBoss', 'inlineSectionName',
+                                                  'positionAddName', 'employeeAddName', 'scheduleAddName'],
+            '/employees/create/': ['inlineDepartmentName', 'inlineDepartmentBoss', 'inlineSectionName',
+                                   'positionAddName', 'employeeAddName', 'scheduleAddName'],
+        }
+        for url, ids in pages.items():
+            for lang, latin_first in (('cyrl', False), ('latn', True)):
+                html = self.page(url, lang)
+                for input_id in ids:
+                    with self.subTest(url=url, lang=lang, input_id=input_id):
+                        self.assert_pair(html, input_id, latin_first=latin_first)
+                self.assertIn('placeholder="Лотин алифбосида"', html)
+                self.assertNotIn('{#', html)   # кўп қаторли {# #} Django'да изоҳ эмас: ойнада матн бўлиб чиқарди
+
+    def test_the_forms_send_the_latin_values(self):
+        sources = {
+            'departments.html': ["name_latin: document.getElementById('departmentNameLatin').value",
+                                 "boss_full_name_latin: document.getElementById('departmentBossLatin').value",
+                                 "document.getElementById('departmentNameLatin').value = department.name_latin || ''",
+                                 "name_latin: document.getElementById('sectionNameLatin').value",
+                                 "document.getElementById('sectionNameLatin').value = section.name_latin || ''"],
+            'staff.html': ["name_latin: document.getElementById('positionNameLatin').value",
+                           "document.getElementById('positionNameLatin').value = item ? (item.name_latin || '') : ''"],
+            'partials/category_modals.html': ["name_latin: document.getElementById(`${kind}AddNameLatin`).value",
+                                              'window.Latin?.collect(payload);'],
+        }
+        for page in ('employee_detail.html', 'employee_create.html'):
+            sources[page] = ["name_latin: document.getElementById('inlineDepartmentNameLatin').value",
+                             "boss_full_name_latin: document.getElementById('inlineDepartmentBossLatin').value",
+                             "name_latin: document.getElementById('inlineSectionNameLatin').value",
+                             'window.Latin?.collect(payload);']
+        sources['employee_create.html'].append("['first_name_latin', 'last_name_latin', 'surname_latin', 'position_latin'].forEach")
+        for name, snippets in sources.items():
+            source = (settings.BASE_DIR / 'employees' / 'templates' / name).read_text(encoding='utf-8')
+            for snippet in snippets:
+                with self.subTest(template=name):
+                    self.assertIn(snippet, source)
+
+    def test_the_create_page_puts_the_site_language_on_top(self):
+        latin = self.page('/employees/create/', 'latn')
+        top = latin[latin.index('id="employeeCreateForm"'):latin.index('id="otherScriptCard"')]
+        card = latin[latin.index('id="otherScriptCard"'):latin.index('Ходимнинг бўлинмаси')]
+        self.assertIn('id="first_name_latin"', top)
+        self.assertNotIn('id="first_name"', top)
+        self.assertIn('Кирилл алифбосида', card)
+        self.assertIn('id="first_name" required', card)
+        self.assertIn('id="position" required', card)
+        for name in ('first_name', 'last_name', 'surname', 'position'):
+            self.assertEqual((latin.count(f'id="{name}"'), latin.count(f'id="{name}_latin"')), (1, 1), name)
+
+        cyrillic = self.page('/employees/create/')
+        top = cyrillic[cyrillic.index('id="employeeCreateForm"'):cyrillic.index('id="otherScriptCard"')]
+        self.assertIn('id="first_name" required', top)
+        self.assertIn('Лотин алифбосида', cyrillic[cyrillic.index('id="otherScriptCard"'):])
+
+    def test_a_new_employee_can_be_created_with_latin_values(self):
+        response = self.api.post('/api/employees/', {
+            'first_name': 'Олим', 'last_name': 'Каримов', 'tabel_number': 'L-31', 'gender': 'M', 'position': 'Слесарь',
+            'first_name_latin': 'Olim', 'last_name_latin': 'Karimov', 'position_latin': 'Slesar', 'department_id': self.department.pk,
+        }, format='multipart')
+
+        self.assertEqual(response.status_code, 201, response.content)
+        employee = Employee.objects.get(tabel_number='L-31')
+        self.assertEqual((employee.first_name, employee.first_name_latin, employee.position_latin), ('Олим', 'Olim', 'Slesar'))
+
+    def test_a_staff_position_keeps_its_latin_name_and_hands_it_to_the_employee(self):
+        created = self.api.post(self.POSITIONS_URL, {
+            'department_id': self.department.pk, 'name': 'Бош муҳандис', 'name_latin': 'Bosh muhandis',
+        }, format='json')
+        self.assertEqual(created.status_code, 201, created.content)
+        self.assertEqual(created.json()['data']['name_latin'], 'Boş muhandis')   # эски ёзув → янги алифбо
+        position_id = created.json()['data']['id']
+
+        refused = self.api.put(f'{self.POSITIONS_URL}{position_id}/', {'name': 'Бош муҳандис', 'name_latin': 'Бош'}, format='json')
+        self.assertEqual(refused.status_code, 400)   # лотинча майдонда кирилл ҳарфи — хато
+
+        employee = Employee.objects.create(first_name='Акбар', last_name='Фазилов', tabel_number='L-32', position_latin='Eski')
+        assigned = self.api.post(f'{self.POSITIONS_URL}{position_id}/employees/', {'employee_id': employee.pk}, format='json')
+        self.assertEqual(assigned.status_code, 201, assigned.content)
+        self.assertEqual(assigned.json()['position']['name_latin'], 'Boş muhandis')
+        employee.refresh_from_db()
+        self.assertEqual((employee.position, employee.position_latin), ('Бош муҳандис', 'Boş muhandis'))
+
+        removed = self.api.delete(f'{self.POSITIONS_URL}{position_id}/employees/{employee.pk}/')
+        self.assertIn(removed.status_code, (200, 204), removed.content)
+        employee.refresh_from_db()
+        self.assertEqual((employee.position, employee.position_latin), ('', ''))

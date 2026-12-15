@@ -15,7 +15,9 @@
         const modal = document.getElementById(`${kind}AddModal`);
         modal.classList.remove('hidden');
         modal.classList.add('flex');
-        window.setTimeout(() => document.getElementById(`${kind}AddName`).focus(), 0);
+        // Сайт тилидаги майдон биринчи туради (partials/script_inputs.html): курсор ўшанга.
+        const suffix = document.documentElement.lang === 'uz-Latn' ? 'Latin' : '';
+        window.setTimeout(() => document.getElementById(`${kind}AddName${suffix}`).focus(), 0);
     }
 
     function closeCategoryModal(kind) {
@@ -23,6 +25,7 @@
         modal.classList.add('hidden');
         modal.classList.remove('flex');
         document.getElementById(`${kind}AddName`).value = '';
+        document.getElementById(`${kind}AddNameLatin`).value = '';
     }
 
     async function saveCategory(event, kind) {
@@ -39,13 +42,17 @@
                     'Content-Type': 'application/json',
                     'X-CSRFToken': getCookie('csrftoken'),
                 },
-                body: JSON.stringify({ name: document.getElementById(`${kind}AddName`).value.trim() }),
+                body: JSON.stringify({
+                    name: document.getElementById(`${kind}AddName`).value.trim(),
+                    name_latin: document.getElementById(`${kind}AddNameLatin`).value.trim(),
+                }),
             });
 
             const payload = await response.json().catch(() => null);   // JSON бўлмаган жавобда (масалан, сервер хатоси) умумий хабар чиқади
             if (!response.ok) {
                 throw new Error(extractApiErrorMessage(payload) || config.failed);
             }
+            window.Latin?.collect(payload);   // лотин тилида янги қийматнинг лотинча номи рўйхатда дарҳол кўринсин
 
             // Янги қийматни рўйхат охирига қўшиб, ходимга дарҳол танлаймиз.
             const select = document.getElementById(config.select);

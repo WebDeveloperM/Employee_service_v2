@@ -1,0 +1,8 @@
+{% comment %}
+Битта қиймат икки ёзувда: кириллча (#input_id) ва лотинча (#input_idLatin, янги алифбо). Сайт тилидагиси биринчи.
+Параметрлар: input_id, label, required (кириллчаси мажбурий), maxlength, placeholder (кириллчаси учун).
+Лотинчаси бўш қолса, лотин тилида ҳам кириллчаси кўрсатилади: маълумот автоматик ўгирилмайди.
+{% endcomment %}
+{% if ui_lang == 'latn' %}{% include 'partials/script_input.html' with latin=True %}{% endif %}
+{% include 'partials/script_input.html' with latin=False %}
+{% if ui_lang != 'latn' %}{% include 'partials/script_input.html' with latin=True %}{% endif %}

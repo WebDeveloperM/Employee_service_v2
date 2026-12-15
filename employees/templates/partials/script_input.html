@@ -1,0 +1,10 @@
+{# partials/script_inputs.html нинг битта майдони: latin=True — лотинчаси (#{{ input_id }}Latin), акс ҳолда кириллчаси. #}
+<div>
+    {% if latin %}
+    <label class="mb-2 block text-sm font-bold text-slate-700" for="{{ input_id }}Latin">{{ label }} <span class="font-semibold text-slate-400">(лотин)</span></label>
+    <input type="text" id="{{ input_id }}Latin" {% if maxlength %}maxlength="{{ maxlength }}" {% endif %}autocomplete="off" class="table-filter" placeholder="Лотин алифбосида">
+    {% else %}
+    <label class="mb-2 block text-sm font-bold text-slate-700" for="{{ input_id }}">{{ label }} <span class="font-semibold text-slate-400">(кирилл)</span>{% if required %} <span class="text-red-500">*</span>{% endif %}</label>
+    <input type="text" id="{{ input_id }}" {% if required %}required {% endif %}{% if maxlength %}maxlength="{{ maxlength }}" {% endif %}autocomplete="off" class="table-filter"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}>
+    {% endif %}
+</div>

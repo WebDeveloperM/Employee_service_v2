@@ -116,19 +116,13 @@
         </div>
         <form id="departmentForm" onsubmit="saveDepartment(event)" class="space-y-4">
             <input type="hidden" id="departmentId">
-            <div>
-                <label class="mb-2 block text-sm font-bold text-slate-700" for="departmentName">Цех номи</label>
-                <input type="text" id="departmentName" required class="table-filter">
-            </div>
+            {% include 'partials/script_inputs.html' with input_id='departmentName' label='Цех номи' required=True maxlength=255 %}
             <div>
                 <label class="mb-2 block text-sm font-bold text-slate-700" for="departmentSortOrder">Цех ID си</label>
                 <input type="number" id="departmentSortOrder" min="0" step="1" value="0" inputmode="numeric" class="table-filter">
                 <p class="mt-2 text-xs text-slate-500">Рўйхат шу рақам бўйича тартибланади. 0 бўлса, цех номидаги рақам (масалан, «20-Цех» — 20) ёки охирги бўш рақам автоматик олинади.</p>
             </div>
-            <div>
-                <label class="mb-2 block text-sm font-bold text-slate-700" for="departmentBoss">Цех раҳбари</label>
-                <input type="text" id="departmentBoss" class="table-filter">
-            </div>
+            {% include 'partials/script_inputs.html' with input_id='departmentBoss' label='Цех раҳбари' maxlength=255 %}
             <div class="flex justify-end gap-3 pt-2">
                 <button type="button" onclick="hideDepartmentModal()" class="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-600">Бекор қилиш</button>
                 <button type="submit" id="departmentSaveButton" class="rounded-2xl bg-blue-600 px-4 py-3 text-sm font-bold text-white">Сақлаш</button>
@@ -164,10 +158,7 @@
                 <input type="text" id="sectionCode" maxlength="50" autocomplete="off" class="table-filter" placeholder="Масалан, 101">
                 <p class="mt-2 text-xs text-slate-500">ID фақат бир даражадаги (бир юқори бўлим остидаги) бўлимлар орасида ноёб: асосий бўлимлар цех ичида, ички бўлимлар эса ҳар бир юқори бўлим ичида алоҳида рақамланади.</p>
             </div>
-            <div>
-                <label class="mb-2 block text-sm font-bold text-slate-700" for="sectionName">Бўлим номи</label>
-                <input type="text" id="sectionName" required class="table-filter">
-            </div>
+            {% include 'partials/script_inputs.html' with input_id='sectionName' label='Бўлим номи' required=True maxlength=255 %}
             <div class="flex justify-end gap-3 pt-2">
                 <button type="button" onclick="hideSectionModal()" class="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-600">Бекор қилиш</button>
                 <button type="submit" id="sectionSaveButton" class="rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white">Сақлаш</button>
@@ -499,8 +490,10 @@
             document.getElementById('departmentModalTitle').textContent = 'Цехни таҳрирлаш';
             document.getElementById('departmentId').value = department.id;
             document.getElementById('departmentName').value = department.name;
+            document.getElementById('departmentNameLatin').value = department.name_latin || '';
             document.getElementById('departmentSortOrder').value = department.sort_order ?? 0;
             document.getElementById('departmentBoss').value = department.boss_full_name || '';
+            document.getElementById('departmentBossLatin').value = department.boss_full_name_latin || '';
             document.getElementById('departmentModal').classList.remove('hidden');
         } catch (error) {
             console.error('Цехни юклашда хато:', error);
@@ -514,6 +507,9 @@
         const formData = {
             name: document.getElementById('departmentName').value,
             boss_full_name: document.getElementById('departmentBoss').value,
+            // Лотинчаси (янги алифбо): бўш — лотин тилида кириллчаси кўрсатилади; эски ёзув (sh, ch, oʻ) серверда ўтказилади.
+            name_latin: document.getElementById('departmentNameLatin').value,
+            boss_full_name_latin: document.getElementById('departmentBossLatin').value,
         };
         // «Цех ID си» — sort_order. Бўш қолса юборилмайди (мавжуд қиймат сақланади ёки автоматик берилади).
         const sortOrder = document.getElementById('departmentSortOrder').value.trim();
@@ -652,6 +648,7 @@
             document.getElementById('sectionId').value = section.id;
             document.getElementById('sectionCode').value = section.code || '';
             document.getElementById('sectionName').value = section.name;
+            document.getElementById('sectionNameLatin').value = section.name_latin || '';
             fillDepartmentSelectOptions('sectionDepartmentId', section.department ? section.department.id : '');
             document.getElementById('sectionModal').classList.remove('hidden');
             await loadParentOptions(section.department ? section.department.id : '', section.parent_id || '', section.id);
@@ -667,6 +664,7 @@
         const formData = {
             code: document.getElementById('sectionCode').value.trim(),
             name: document.getElementById('sectionName').value,
+            name_latin: document.getElementById('sectionNameLatin').value,
             department_id: Number(document.getElementById('sectionDepartmentId').value),
             parent_id: document.getElementById('sectionParentId').value ? Number(document.getElementById('sectionParentId').value) : null,
         };

@@ -59,6 +59,22 @@
                 </div>
 
                 <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    {% if latin_edit %}
+                    {# Лотин тилида таҳрирлаш: юқорида лотинча қийматлар, кириллчаси — пастдаги «Кирилл алифбосида» картасида. #}
+                    {# Майдонлар id си ўзгармайди (saveEmployeePage улар бўйича юборади): кириллчага лотинча ёзилиб қолмайди. #}
+                    <div>
+                        <label class="mb-2 block text-sm font-bold text-slate-700">Исм</label>
+                        <input type="text" id="first_name_latin" value="{{ employee.first_name_latin }}" placeholder="Лотин алифбосида" class="table-filter" autocomplete="off">
+                    </div>
+                    <div>
+                        <label class="mb-2 block text-sm font-bold text-slate-700">Фамилия</label>
+                        <input type="text" id="last_name_latin" value="{{ employee.last_name_latin }}" placeholder="Лотин алифбосида" class="table-filter" autocomplete="off">
+                    </div>
+                    <div>
+                        <label class="mb-2 block text-sm font-bold text-slate-700">Отасининг исми</label>
+                        <input type="text" id="surname_latin" value="{{ employee.surname_latin }}" placeholder="Лотин алифбосида" class="table-filter" autocomplete="off">
+                    </div>
+                    {% else %}
                     <div>
                         <label class="mb-2 block text-sm font-bold text-slate-700">Исм</label>
                         <input type="text" id="first_name" value="{{ employee.first_name|default_if_none:'' }}" required class="table-filter" {% if page_mode == 'view' or can_edit_sizes_only %}disabled{% endif %}>
@@ -71,6 +87,7 @@
                         <label class="mb-2 block text-sm font-bold text-slate-700">Отасининг исми</label>
                         <input type="text" id="surname" value="{{ employee.surname|default_if_none:'' }}" class="table-filter" {% if page_mode == 'view' or can_edit_sizes_only %}disabled{% endif %}>
                     </div>
+                    {% endif %}
                     <div>
                         <label class="mb-2 block text-sm font-bold text-slate-700">Табель рақами</label>
                         <input type="text" id="tabel_number" value="{{ employee.tabel_number|default_if_none:'' }}" required class="table-filter" {% if page_mode == 'view' or can_edit_sizes_only %}disabled{% endif %}>
@@ -130,7 +147,32 @@
                 </div>
 
                 {% if not can_edit_sizes_only %}
-                <div class="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
+                <div id="otherScriptCard" class="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
+                    {% if latin_edit %}
+                    <h4 class="mb-2 text-sm font-bold uppercase tracking-wider text-slate-700"><i class="fas fa-language mr-2 text-[var(--info)]"></i>Кирилл алифбосида</h4>
+                    <p class="text-sm text-slate-500">
+                        Асосий маълумот: «<span data-no-translit>Ўзбек (кирилл)</span>» тилида, Excel файлларда ва бошқа тизимларда шу кўрсатилади. Юқоридаги
+                        лотинчаси бўш қолса, лотин тилида ҳам шу кириллчаси кўрсатилади.
+                    </p>
+                    <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <div>
+                            <label class="mb-2 block text-sm font-bold text-slate-700">Исм</label>
+                            <input type="text" id="first_name" value="{{ employee.first_name|default_if_none:'' }}" required class="table-filter">
+                        </div>
+                        <div>
+                            <label class="mb-2 block text-sm font-bold text-slate-700">Фамилия</label>
+                            <input type="text" id="last_name" value="{{ employee.last_name|default_if_none:'' }}" required class="table-filter">
+                        </div>
+                        <div>
+                            <label class="mb-2 block text-sm font-bold text-slate-700">Отасининг исми</label>
+                            <input type="text" id="surname" value="{{ employee.surname|default_if_none:'' }}" class="table-filter">
+                        </div>
+                        <div>
+                            <label class="mb-2 block text-sm font-bold text-slate-700">Лавозим</label>
+                            <input type="text" id="position" value="{{ employee.position|default_if_none:'' }}" class="table-filter">
+                        </div>
+                    </div>
+                    {% else %}
                     <h4 class="mb-2 text-sm font-bold uppercase tracking-wider text-slate-700"><i class="fas fa-language mr-2 text-[var(--info)]"></i>Лотин алифбосида</h4>
                     <p class="text-sm text-slate-500">
                         Сайтнинг «Özbek (lotin)» тили учун, янги алифбода (Ö ö, Ğ ğ, Ş ş, Ç ç). Бўш қолса, лотин тилида ҳам кириллчаси
@@ -154,6 +196,7 @@
                             <input type="text" id="position_latin" value="{{ employee.position_latin }}" placeholder="Лотин алифбосида" class="table-filter" autocomplete="off">
                         </div>
                     </div>
+                    {% endif %}
                 </div>
                 {% endif %}
 
@@ -169,7 +212,11 @@
                     <div class="grid grid-cols-1 gap-4 md:col-span-2 md:grid-cols-[1fr_9rem]">
                         <div>
                             <label class="mb-2 block text-sm font-bold text-slate-700">Лавозим</label>
+                            {% if latin_edit %}
+                            <input type="text" id="position_latin" value="{{ employee.position_latin }}" placeholder="Лотин алифбосида" class="table-filter" autocomplete="off">
+                            {% else %}
                             <input type="text" id="position" value="{{ employee.position|default_if_none:'' }}" class="table-filter" {% if page_mode == 'view' or can_edit_sizes_only %}disabled{% endif %}>
+                            {% endif %}
                         </div>
                         <div>
                             <label class="mb-2 block text-sm font-bold text-slate-700">Даража (разряд)</label>
@@ -459,14 +506,8 @@
             </div>
 
             <form class="mt-5 space-y-4" onsubmit="saveInlineDepartment(event)">
-                <div>
-                    <label class="mb-2 block text-sm font-bold text-slate-700" for="inlineDepartmentName">Цех номи</label>
-                    <input type="text" id="inlineDepartmentName" required class="table-filter" placeholder="Масалан, 1-Цех. Технология">
-                </div>
-                <div>
-                    <label class="mb-2 block text-sm font-bold text-slate-700" for="inlineDepartmentBoss">Цех раҳбари</label>
-                    <input type="text" id="inlineDepartmentBoss" class="table-filter" placeholder="Раҳбарнинг Ф.И.Ш.">
-                </div>
+                {% include 'partials/script_inputs.html' with input_id='inlineDepartmentName' label='Цех номи' required=True maxlength=255 placeholder='Масалан, 1-Цех. Технология' %}
+                {% include 'partials/script_inputs.html' with input_id='inlineDepartmentBoss' label='Цех раҳбари' maxlength=255 placeholder='Раҳбарнинг Ф.И.Ш.' %}
                 <div class="flex justify-end gap-3">
                     <button type="button" onclick="closeInlineOrgModal('department')" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50">Бекор қилиш</button>
                     <button type="submit" id="inlineDepartmentSaveButton" class="rounded-xl bg-[var(--info)] px-4 py-2 text-sm font-bold text-white">Сақлаш</button>
@@ -494,10 +535,7 @@
                     <label class="mb-2 block text-sm font-bold text-slate-700" for="inlineSectionCode">Бўлим ID си</label>
                     <input type="text" id="inlineSectionCode" maxlength="50" autocomplete="off" class="table-filter" placeholder="Масалан, 101">
                 </div>
-                <div>
-                    <label class="mb-2 block text-sm font-bold text-slate-700" for="inlineSectionName">Бўлим номи</label>
-                    <input type="text" id="inlineSectionName" required class="table-filter" placeholder="Масалан, Смена A">
-                </div>
+                {% include 'partials/script_inputs.html' with input_id='inlineSectionName' label='Бўлим номи' required=True maxlength=255 placeholder='Масалан, Смена A' %}
                 <div>
                     <label class="mb-2 block text-sm font-bold text-slate-700" for="inlineSectionDepartment">Цех</label>
                     <select id="inlineSectionDepartment" required class="table-filter">
@@ -600,6 +638,7 @@
     const employeeId = {{ employee.pk }};
     const employeeTabelNumber = '{{ employee.tabel_number }}';
     const pageMode = '{{ page_mode }}';
+    const latinEdit = {{ latin_edit|yesno:"true,false" }};   // лотин тилида таҳрирлаш: юқорида лотинча майдонлар
     const canEditSizesOnly = '{{ can_edit_sizes_only|default_if_none:False|yesno:"true,false" }}' === 'true';
     const currentEmployeeImageUrl = '{% if employee.base_image %}{{ employee.base_image.url }}{% endif %}';
     const clotheSizeDepartmentSortOrders = new Set(['11', '13', '24']);
@@ -670,8 +709,9 @@
         const departmentId = departmentSelect.value;
         const selectedDepartmentOption = departmentSelect.options[departmentSelect.selectedIndex];
         const bossName = departmentId ? (selectedDepartmentOption?.dataset?.bossFullName || '') : '';
-        // Кўриш режимида майдон фақат кўрсатиш учун (серверга юборилмайди): лотин тилида ўгирилади. Таҳрирлашда — кириллча.
-        bossField.value = pageMode === 'view' && window.Latin ? Latin.text(bossName) : bossName;
+        // Лотин тилида цехнинг лотинча раҳбари (киритилмаган бўлса — кириллчаси). Таҳрирлашда ҳам хавфсиз: цех id билан
+        // танланганда сервер бу майдонни ёзмайди (_resolve_department_section; test_latin текширади).
+        bossField.value = (pageMode === 'view' || latinEdit) && window.Latin ? Latin.text(bossName) : bossName;
 
         if (!window._allSectionOptions) {
             window._allSectionOptions = Array.from(sectionSelect.querySelectorAll('option[data-department-id]')).map(opt => ({
@@ -714,9 +754,11 @@
         modal.classList.remove('hidden');
         modal.classList.add('flex');
 
+        // Сайт тилидаги майдон биринчи туради (partials/script_inputs.html): курсор ўшанга.
+        const suffix = document.documentElement.lang === 'uz-Latn' ? 'Latin' : '';
         const firstField = type === 'department'
-            ? document.getElementById('inlineDepartmentName')
-            : document.getElementById('inlineSectionName');
+            ? document.getElementById('inlineDepartmentName' + suffix)
+            : document.getElementById('inlineSectionName' + suffix);
         if (firstField) {
             window.setTimeout(() => firstField.focus(), 0);
         }
@@ -734,9 +776,12 @@
         if (type === 'department') {
             document.getElementById('inlineDepartmentName').value = '';
             document.getElementById('inlineDepartmentBoss').value = '';
+            document.getElementById('inlineDepartmentNameLatin').value = '';
+            document.getElementById('inlineDepartmentBossLatin').value = '';
         } else {
             document.getElementById('inlineSectionCode').value = '';
             document.getElementById('inlineSectionName').value = '';
+            document.getElementById('inlineSectionNameLatin').value = '';
         }
     }
 
@@ -837,6 +882,8 @@
                 body: JSON.stringify({
                     name: document.getElementById('inlineDepartmentName').value.trim(),
                     boss_full_name: document.getElementById('inlineDepartmentBoss').value.trim(),
+                    name_latin: document.getElementById('inlineDepartmentNameLatin').value.trim(),
+                    boss_full_name_latin: document.getElementById('inlineDepartmentBossLatin').value.trim(),
                 }),
             });
 
@@ -845,6 +892,7 @@
                 throw new Error(extractApiErrorMessage(payload) || 'Цех яратилмади');
             }
 
+            window.Latin?.collect(payload);   // лотин тилида янги цех ва раҳбарнинг лотинча номи дарҳол кўринсин
             appendDepartmentOption(payload.data, true);
             closeInlineOrgModal('department');
             showToast('Цех муваффақиятли яратилди');
@@ -877,6 +925,7 @@
                 body: JSON.stringify({
                     code: document.getElementById('inlineSectionCode').value.trim(),
                     name: document.getElementById('inlineSectionName').value.trim(),
+                    name_latin: document.getElementById('inlineSectionNameLatin').value.trim(),
                     department_id: Number(departmentId),
                 }),
             });
@@ -887,6 +936,7 @@
             }
 
             document.getElementById('department_id').value = String(departmentId);
+            window.Latin?.collect(payload);
             appendSectionOption(payload.data, true);
             closeInlineOrgModal('section');
             showToast('Бўлим муваффақиятли яратилди');

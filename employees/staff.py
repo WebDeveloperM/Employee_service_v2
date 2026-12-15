@@ -338,10 +338,12 @@ def assign_employee_to_position(employee, position, rate=None):
     employee.department_id = position.department_id
     employee.section_id = position.section_id
     employee.position = position.name
+    # Лотинчаси ҳам штатдагидан (бўш бўлса — бўш: эски лавозимнинг лотинчаси янги лавозимга ёпишиб қолмасин).
+    employee.position_latin = position.name_latin
     employee.staff_position = position
     if rate is not None:
         employee.staff_rate = rate
-    employee.save(update_fields=['department', 'section', 'position', 'staff_position', 'staff_rate', 'updated_at'])
+    employee.save(update_fields=['department', 'section', 'position', 'position_latin', 'staff_position', 'staff_rate', 'updated_at'])
 
 
 def remove_employee_from_position(employee):
@@ -350,9 +352,10 @@ def remove_employee_from_position(employee):
     Доля ставки возвращается к полной: она относилась к этой должности.
     """
     employee.position = ''
+    employee.position_latin = ''
     employee.staff_position = None
     employee.staff_rate = DEFAULT_STAFF_RATE
-    employee.save(update_fields=['position', 'staff_position', 'staff_rate', 'updated_at'])
+    employee.save(update_fields=['position', 'position_latin', 'staff_position', 'staff_rate', 'updated_at'])
 
 
 def unit_position_options(position, stats):
@@ -361,6 +364,7 @@ def unit_position_options(position, stats):
         {
             'id': item.pk,
             'name': item.name,
+            'name_latin': item.name_latin,   # лотин тилида танлаш рўйхатида (Latin.collect)
             'staff_count': item.staff_count,
             'vacant': vacant_places(item.staff_count, stats.occupied_for(item)),
         }

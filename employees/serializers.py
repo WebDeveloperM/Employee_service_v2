@@ -533,7 +533,7 @@ class StaffPositionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = StaffPosition
-        fields = ['id', 'department_id', 'section_id', 'name', 'staff_count', 'salary', 'occupied', 'vacant']
+        fields = ['id', 'department_id', 'section_id', 'name', 'name_latin', 'staff_count', 'salary', 'occupied', 'vacant']
 
     def _occupied_for(self, obj):
         # Список передаёт готовую статистику в context; для одиночных ответов
@@ -555,6 +555,9 @@ class StaffPositionSerializer(serializers.ModelSerializer):
         if not value:
             raise serializers.ValidationError('Лавозим номини киритинг.')
         return value
+
+    def validate_name_latin(self, value):
+        return latin_value(value)
 
     def validate(self, attrs):
         if self.instance is not None:

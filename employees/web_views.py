@@ -447,6 +447,8 @@ class EmployeeCreateWebView(AuthenticatedTemplateView):
         if denied is not None:
             return denied
         return render(request, self.template_name, {
+            # Лотин тилида юқорида лотинча исм, фамилия, отасининг исми ва лавозим; кириллчаси (мажбурий) пастки картада.
+            'latin_edit': request_lang(request) == LANG_LATIN,
             'departments': Department.objects.order_by('sort_order', 'name'),
             'sections': get_section_choices(),
             'work_schedules': WorkSchedule.objects.all(),
@@ -511,6 +513,8 @@ class EmployeeEditWebView(AuthenticatedTemplateView):
         return render(request, self.template_name, {
             'employee': employee,
             'latin_page_overrides': latin_page_overrides(request, employee),
+            # Лотин тилида юқоридаги исм, фамилия, отасининг исми ва лавозим — лотинча қийматлар; кириллчаси пастки картада.
+            'latin_edit': request_lang(request) == LANG_LATIN,
             'page_mode': 'edit',
             'status_choices': EMPLOYEE_STATUS_CHOICES,
             'work_schedules': WorkSchedule.objects.all(),

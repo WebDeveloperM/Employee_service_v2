@@ -41,8 +41,8 @@ class StaffPositionEmployeeActionsTests(StaffTestCase):
         self.assertEqual(
             body['unit_positions'],
             [
-                {'id': slesar.pk, 'name': 'Слесарь', 'staff_count': 2, 'vacant': 2},
-                {'id': tokar.pk, 'name': 'Токарь', 'staff_count': 1, 'vacant': 0},
+                {'id': slesar.pk, 'name': 'Слесарь', 'name_latin': '', 'staff_count': 2, 'vacant': 2},
+                {'id': tokar.pk, 'name': 'Токарь', 'name_latin': '', 'staff_count': 1, 'vacant': 0},
             ],
         )
 

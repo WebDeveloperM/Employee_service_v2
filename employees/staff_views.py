@@ -137,6 +137,7 @@ def position_employees_payload(position, employees, request, message):
         'position': {
             'id': position.pk,
             'name': position.name,
+            'name_latin': position.name_latin,   # лотин тилида «Ходимлар» ойнаси сарлавҳаси (Latin.collect)
             'unit_name': unit_name,
             'staff_count': position.staff_count,
             'occupied': plain_number(occupied),

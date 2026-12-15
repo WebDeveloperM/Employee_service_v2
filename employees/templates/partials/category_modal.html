@@ -12,10 +12,9 @@
         </div>
 
         <form class="mt-5 space-y-4" onsubmit="saveCategory(event, '{{ kind }}')">
-            <div>
-                <label class="mb-2 block text-sm font-bold text-slate-700" for="{{ kind }}AddName">{{ label }} <span class="text-red-500">*</span></label>
-                <input type="text" id="{{ kind }}AddName" required maxlength="100" autocomplete="off" class="table-filter" placeholder="{{ placeholder }}">
-            </div>
+            {% with input_id=kind|add:'AddName' %}
+            {% include 'partials/script_inputs.html' with required=True maxlength=100 %}
+            {% endwith %}
             <div class="flex justify-end gap-3">
                 <button type="button" onclick="closeCategoryModal('{{ kind }}')" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50">Бекор қилиш</button>
                 <button type="submit" id="{{ kind }}AddSaveButton" class="rounded-xl bg-[var(--info)] px-4 py-2 text-sm font-bold text-white">Сақлаш</button>
