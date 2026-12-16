@@ -129,11 +129,14 @@ Important employee fields:
 - `requires_face_id_checkout`
 - `metadata`
 - `first_name_latin`, `last_name_latin`, `surname_latin`, `position_latin` — optional
+- `full_name_latin` — read-only, ready to show in Latin
 
 Latin spelling (since 2026-12-09): employees, departments (`name_latin`, `boss_full_name_latin`), sections and the
 lookup lists (`name_latin`) also return their names in the new Uzbek Latin alphabet (ö, ğ, ş, ç). An empty value means
-"not entered": ES then transliterates the Cyrillic value itself. The Cyrillic fields are unchanged. Old spellings
-(oʻ, gʻ, sh, ch) sent in a `*_latin` field are stored in the new alphabet; Cyrillic letters there are refused (400).
+"not entered": show the Cyrillic value then (since 2026-12-15 ES never transliterates data automatically). Ready-to-show
+`full_name_latin` and `section.path_latin` apply that rule per part, and `search` also matches the Latin fields. The
+Cyrillic fields are unchanged. Old spellings (oʻ, gʻ, sh, ch) sent in a `*_latin` field are stored in the new alphabet;
+Cyrillic letters there are refused (400). Full guide (Uzbek): [`API_LATIN.md`](API_LATIN.md).
 
 Notes:
 

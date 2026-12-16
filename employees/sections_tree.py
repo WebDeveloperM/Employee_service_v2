@@ -20,7 +20,7 @@ class SectionIndex:
     def __init__(self):
         self.rows = {
             row['id']: row
-            for row in Section.objects.values('id', 'parent_id', 'name', 'department_id', 'code')
+            for row in Section.objects.values('id', 'parent_id', 'name', 'name_latin', 'department_id', 'code')
         }
         self._children = defaultdict(list)
         for row in self.rows.values():
@@ -42,8 +42,11 @@ class SectionIndex:
     def depth(self, section_id):
         return len(self.ancestors(section_id))
 
-    def path(self, section_id, include_self=True):
+    def path(self, section_id, include_self=True, latin=False):
+        """latin=True — лотин тилида кўринадиган йўл: ҳар бир бўлимнинг лотинчаси, киритилмаган бўлса кириллчаси."""
         ids = self.ancestors(section_id) + ([section_id] if include_self else [])
+        if latin:
+            return PATH_SEPARATOR.join(self.rows[i]['name_latin'] or self.rows[i]['name'] for i in ids if i in self.rows)
         return PATH_SEPARATOR.join(self.rows[i]['name'] for i in ids if i in self.rows)
 
     def children_count(self, section_id):
@@ -98,11 +101,13 @@ def order_depth_first(sections):
 
 
 def annotate_path_labels(sections, index=None):
-    """Проставляет каждому отделу .path_label («Юридик хизмати / Юридик бўлим») для выпадающих списков."""
+    """Проставляет каждому отделу .path_label («Юридик хизмати / Юридик бўлим») для выпадающих списков
+    и .path_label_latin (то же в латинице: name_latin, если введено, иначе кириллица)."""
     index = index or SectionIndex()
     sections = list(sections)
     for section in sections:
         section.path_label = index.path(section.pk)
+        section.path_label_latin = index.path(section.pk, latin=True)
     return sections
 
 

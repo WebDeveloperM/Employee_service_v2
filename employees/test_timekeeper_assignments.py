@@ -96,8 +96,8 @@ class ListAndDetailTests(AssignmentApiBase):
         self.assertEqual(first['employee_count'], 2)
         self.assertEqual(
             first['timekeeper'],
-            {'employee_id': self.ali.id, 'tabel_number': '101', 'full_name': str(self.ali), 'position': self.ali.position,
-             'is_active': True, 'assigned_at': first['timekeeper']['assigned_at']},
+            {'employee_id': self.ali.id, 'tabel_number': '101', 'full_name': str(self.ali), 'full_name_latin': str(self.ali),
+             'position': self.ali.position, 'position_latin': '', 'is_active': True, 'assigned_at': first['timekeeper']['assigned_at']},
         )   # ES ҳисоби ҳақида маълумот йўқ (has_es_account олиб ташланган)
         self.assertRegex(first['timekeeper']['assigned_at'], r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+\+05:00$')
         self.assertIsNone(by_name['2-Цех Иккинчи']['timekeeper'])
@@ -136,9 +136,9 @@ class ListAndDetailTests(AssignmentApiBase):
         taken = self.api.get(f'{BASE}/{self.dept_a.id}/').json()
         free = self.api.get(f'{BASE}/{self.dept_b.id}/').json()
 
-        self.assertEqual(taken['department'], {'id': self.dept_a.id, 'name': self.dept_a.name})
+        self.assertEqual(taken['department'], {'id': self.dept_a.id, 'name': self.dept_a.name, 'name_latin': ''})
         self.assertEqual(taken['timekeeper']['tabel_number'], '101')
-        self.assertEqual(free, {'department': {'id': self.dept_b.id, 'name': self.dept_b.name}, 'timekeeper': None})
+        self.assertEqual(free, {'department': {'id': self.dept_b.id, 'name': self.dept_b.name, 'name_latin': ''}, 'timekeeper': None})
         missing = self.api.get(f'{BASE}/99999/')
         self.assertEqual((missing.status_code, missing.json()['code']), (404, 'department_not_found'))
 
@@ -158,7 +158,7 @@ class AssignTests(AssignmentApiBase):
 
         self.assertEqual(response.status_code, 200, response.content)
         data = response.json()
-        self.assertEqual(data['department'], {'id': self.dept_a.id, 'name': self.dept_a.name})
+        self.assertEqual(data['department'], {'id': self.dept_a.id, 'name': self.dept_a.name, 'name_latin': ''})
         self.assertEqual(data['timekeeper']['tabel_number'], '101')
         self.assertNotIn('has_es_account', data['timekeeper'])
         self.assertEqual((data['replaced'], data['changed']), (None, True))
@@ -208,7 +208,7 @@ class AssignTests(AssignmentApiBase):
 
         self.assertEqual(response.status_code, 200)
         data = response.json()
-        self.assertEqual(data['replaced'], {'tabel_number': '101', 'full_name': str(self.ali)})
+        self.assertEqual(data['replaced'], {'tabel_number': '101', 'full_name': str(self.ali), 'full_name_latin': str(self.ali)})
         self.assertTrue(data['changed'])
         self.assertEqual(Timekeeper.objects.get(department=self.dept_a).employee, self.bobur)
         self.assertEqual((self.role_of('ali_login'), self.role_of('bobur_login')), (ROLE_USER, ROLE_USER))
@@ -308,7 +308,7 @@ class AssignRuleTests(AssignmentApiBase):
         response = self.put(self.dept_b, '101')
 
         self.assertConflict(response, 'already_timekeeper_elsewhere')
-        self.assertEqual(response.json()['department'], {'id': self.dept_a.id, 'name': self.dept_a.name})
+        self.assertEqual(response.json()['department'], {'id': self.dept_a.id, 'name': self.dept_a.name, 'name_latin': ''})
         self.assertEqual(Timekeeper.objects.count(), 1)
 
     def test_moving_a_timekeeper_to_another_department_needs_removal_first(self):

@@ -30,6 +30,7 @@ from .face import (
     reference_face_from_file,
 )
 from .bnpzid import build_bnpzid_redirect, get_bnpzid_client_config, is_allowed_redirect_uri, read_bnpzid_code
+from .latin import employee_latin_full_name, search_variants
 from .models import Department, Employee, EmployeeBaseImageChangeLog, Section, UserProfile, ROLE_ADMIN
 from .sections_tree import delete_section_or_400
 from .security import (
@@ -230,8 +231,12 @@ class FaceIdExemptionEmployeeSerializer(serializers.Serializer):
     first_name = serializers.CharField()
     last_name = serializers.CharField()
     surname = serializers.CharField(allow_blank=True)
+    first_name_latin = serializers.CharField(allow_blank=True)
+    last_name_latin = serializers.CharField(allow_blank=True)
+    surname_latin = serializers.CharField(allow_blank=True)
     tabel_number = serializers.CharField()
     position = serializers.CharField(allow_blank=True)
+    position_latin = serializers.CharField(allow_blank=True)
     requires_face_id_checkout = serializers.BooleanField()
 
 
@@ -250,6 +255,7 @@ class FaceIdExemptionPatchedEmployeeSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     slug = serializers.CharField()
     full_name = serializers.CharField()
+    full_name_latin = serializers.CharField()
     requires_face_id_checkout = serializers.BooleanField()
 
 
@@ -376,16 +382,15 @@ class EmployeeListCreateApiView(generics.ListCreateAPIView):
         if slugs:
             queryset = queryset.filter(slug__in=slugs)
         if search:
-            queryset = queryset.filter(
-                models.Q(first_name__icontains=search)
-                | models.Q(last_name__icontains=search)
-                | models.Q(surname__icontains=search)
-                | models.Q(tabel_number__icontains=search)
-                | models.Q(position__icontains=search)
-                | models.Q(department__name__icontains=search)
-                | models.Q(section__name__icontains=search)
-                | models.Q(slug__icontains=search)
-            )
+            # Лотинча майдонлардан ҳам (эски ёзувдаги сўз янги алифбога ўгириб қидирилади, API_LATIN.md).
+            condition = models.Q()
+            for variant in search_variants(search):
+                for field in (
+                    'first_name', 'last_name', 'surname', 'tabel_number', 'position', 'department__name', 'section__name', 'slug',
+                    'first_name_latin', 'last_name_latin', 'surname_latin', 'position_latin', 'department__name_latin', 'section__name_latin',
+                ):
+                    condition |= models.Q(**{f'{field}__icontains': variant})
+            queryset = queryset.filter(condition)
         return queryset
 
     def list(self, request, *args, **kwargs):
@@ -825,13 +830,12 @@ class EmployeeFaceIdExemptionApiView(APIView):
             request.query_params.get('requires_face_id_checkout')
         )
         if search:
-            queryset = queryset.filter(
-                models.Q(first_name__icontains=search)
-                | models.Q(last_name__icontains=search)
-                | models.Q(surname__icontains=search)
-                | models.Q(tabel_number__icontains=search)
-                | models.Q(position__icontains=search)
-            )
+            condition = models.Q()
+            for variant in search_variants(search):   # лотинча майдонлардан ҳам (API_LATIN.md)
+                for field in ('first_name', 'last_name', 'surname', 'tabel_number', 'position',
+                              'first_name_latin', 'last_name_latin', 'surname_latin', 'position_latin'):
+                    condition |= models.Q(**{f'{field}__icontains': variant})
+            queryset = queryset.filter(condition)
         if requires_face_id_filter is not None:
             queryset = queryset.filter(requires_face_id_checkout=requires_face_id_filter)
 
@@ -845,8 +849,12 @@ class EmployeeFaceIdExemptionApiView(APIView):
                     'first_name': employee.first_name,
                     'last_name': employee.last_name,
                     'surname': employee.surname,
+                    'first_name_latin': employee.first_name_latin,
+                    'last_name_latin': employee.last_name_latin,
+                    'surname_latin': employee.surname_latin,
                     'tabel_number': employee.tabel_number,
                     'position': employee.position,
+                    'position_latin': employee.position_latin,
                     'requires_face_id_checkout': employee.requires_face_id_checkout,
                 }
                 for employee in employees
@@ -884,6 +892,7 @@ class EmployeeFaceIdExemptionApiView(APIView):
                 'id': employee.id,
                 'slug': employee.slug,
                 'full_name': str(employee),
+                'full_name_latin': employee_latin_full_name(employee),
                 'requires_face_id_checkout': employee.requires_face_id_checkout,
             },
         })

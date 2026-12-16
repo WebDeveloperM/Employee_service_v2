@@ -234,6 +234,14 @@
                     <i class="fas fa-search"></i>
                     Қидириш
                 </button>
+                {# Базада йўқ ходим: «Ходим қўшиш» саҳифаси янги вкладкада, лавозим, цех, бўлим ва цех раҳбари тўлдирилган. #}
+                {# href лавозим ойнаси очилганда қўйилади (openEmployeesModal); бўш иш ўрни йўқ бўлса — ўчиқ (updateEmployeeAddNote). #}
+                <a id="employeeCreateLink" href="/employees/create/" target="_blank" rel="noopener"
+                    title="Базада йўқ ходимни қўшиш: лавозим, цех, бўлим ва цех раҳбари тўлдирилган ҳолда очилади"
+                    class="inline-flex shrink-0 items-center gap-2 rounded-2xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-700">
+                    <i class="fas fa-user-plus"></i>
+                    Янги ходим
+                </a>
             </div>
             <p id="employeeAddNote" class="mt-3 hidden rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-700"></p>
             <p id="employeeSearchSummary" class="mt-3 hidden text-sm font-semibold text-slate-600"></p>
@@ -325,6 +333,7 @@
         employeeSearchRequestId: 0,
         employeeSearchTimer: null,
         employeeMembers: new Map(), // id -> сотрудник текущей должности (для «Таҳрирлаш» / «Чиқариш»)
+        employeeCreateOpened: false, // «Янги ходим» босилди: вкладкага қайтганда рўйхатлар янгиланади
         unitPositions: [],          // должности той же единицы с вакансиями — для выбора при переводе
         unitEmployees: new Map(),   // id -> сотрудник отдела без штата («Шогиртлар»)
         unitEmployeesRequestId: 0,
@@ -402,6 +411,23 @@
         });
         document.getElementById('staffDrawerBody').addEventListener('scroll', closePositionMenu);
         window.addEventListener('resize', closePositionMenu);
+
+        document.getElementById('employeeCreateLink').addEventListener('click', function (event) {
+            if (hasNoVacancy() || !staffState.employeesPosition) {
+                event.preventDefault();
+                return;
+            }
+            staffState.employeeCreateOpened = true;
+        });
+        // «Янги ходим» саҳифаси янги вкладкада: ходим сақланиб, шу вкладкага қайтилганда «Ходимлар» ойнаси,
+        // лавозимлар жадвали ва дарахт («Банд»/«Бўш») янгиланади.
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState !== 'visible' || !staffState.employeeCreateOpened) return;
+            staffState.employeeCreateOpened = false;
+            if (staffState.employeesPosition) loadPositionEmployees();
+            loadPositions();
+            loadTree();
+        });
 
         const employeeSearch = document.getElementById('employeeTabelSearch');
         employeeSearch.addEventListener('input', function () {
@@ -924,6 +950,8 @@
         staffState.employeesMeta = null;
 
         setEmployeesHeading(found ? found.node.name : '', item.name);
+        document.getElementById('employeeCreateLink').href = '/employees/create/?staff_position=' + encodeURIComponent(item.id);
+        syncEmployeeCreateLink();   // олдинги лавозимнинг ҳолати қолмасин
         document.getElementById('employeesModalMeta').textContent = '';
         document.getElementById('employeesTableBody').innerHTML = '';
         toggleEmployeeAdd(false);
@@ -1030,6 +1058,16 @@
         return Boolean(staffState.employeesMeta) && Number(staffState.employeesMeta.vacant) <= 0;
     }
 
+    // «Янги ходим»: бўш иш ўрни бўлмаса, янги ходимни бу лавозимга қўшиб бўлмайди — тугма ўчиқ.
+    function syncEmployeeCreateLink() {
+        const link = document.getElementById('employeeCreateLink');
+        const full = hasNoVacancy();
+        link.classList.toggle('pointer-events-none', full);
+        link.classList.toggle('opacity-50', full);
+        link.setAttribute('aria-disabled', String(full));
+        if (full) link.setAttribute('tabindex', '-1'); else link.removeAttribute('tabindex');
+    }
+
     function updateEmployeeAddNote() {
         const note = document.getElementById('employeeAddNote');
         if (hasNoVacancy()) {
@@ -1038,6 +1076,7 @@
         } else {
             note.classList.add('hidden');
         }
+        syncEmployeeCreateLink();
         // Результаты поиска, показанные до обновления, пересчитываем под новое число вакансий.
         document.querySelectorAll('#employeeSearchResults [data-add], #employeeSearchResults [data-rate-for]').forEach(function (control) {
             control.disabled = hasNoVacancy();

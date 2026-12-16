@@ -11,11 +11,11 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.validators import UniqueValidator
 
 from .models import Department, Employee, EmployeeCategory, PositionCategory, Section, StaffPosition, UserProfile, WorkSchedule, GRADE_RE, STATUS_WORKING, ROLE_ADMIN, ROLE_CHOICES, ROLE_HR, ROLE_USER, WORK_STATUS_CHOICES
-from .latin import clean_latin_value
+from .latin import clean_latin_value, employee_latin_full_name
 from .permissions import is_admin, is_service_api_request
 from .replacements import ReplacementError, clear_replacement, resolve_substitute, set_replacement
 from .sections_tree import MAX_SECTION_DEPTH, SectionIndex
-from .staff import collect_staff_stats, is_no_staff_section_name, normalize_position, plain_number, position_latin_names, vacant_places
+from .staff import collect_staff_stats, is_no_staff_section_name, normalize_position, plain_number, position_latin_names, staff_position_latin, vacant_places
 from .thumbnails import thumbnail_url
 
 from django.contrib.auth.models import User as AuthUser
@@ -406,12 +406,14 @@ class SectionSerializer(serializers.ModelSerializer):
         queryset=Section.objects.all(), source='parent', required=False, allow_null=True,
     )
     path = serializers.SerializerMethodField()
+    # Лотин тилида кўринадиган йўл: ҳар бир бўлимнинг name_latin и, киритилмаган бўлса name (API_LATIN.md).
+    path_latin = serializers.SerializerMethodField()
     depth = serializers.SerializerMethodField()
     children_count = serializers.SerializerMethodField()
 
     class Meta:
         model = Section
-        fields = ['id', 'code', 'name', 'name_latin', 'department', 'department_id', 'parent_id', 'path', 'depth', 'children_count']
+        fields = ['id', 'code', 'name', 'name_latin', 'department', 'department_id', 'parent_id', 'path', 'path_latin', 'depth', 'children_count']
         # Пустой список вместо автоматического: DRF 3.15 разворачивает двухполевое ограничение
         # (department, code) и делает code обязательным со значением по умолчанию '' — тогда PUT
         # без code затирал бы ID, а создание без ID не проходило бы. Правило «название уникально
@@ -434,6 +436,9 @@ class SectionSerializer(serializers.ModelSerializer):
 
     def get_path(self, obj):
         return self._index().path(obj.pk)
+
+    def get_path_latin(self, obj) -> str:
+        return self._index().path(obj.pk, latin=True)
 
     def get_depth(self, obj):
         return self._index().depth(obj.pk)
@@ -665,7 +670,13 @@ class EmployeeSerializer(serializers.ModelSerializer):
     department_name = serializers.CharField(write_only=True, required=False, allow_blank=True)
     section_name = serializers.CharField(write_only=True, required=False, allow_blank=True)
     boss_full_name = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    # Фақат яратишда: «Штат» саҳифасидаги «Янги ходим» — ходим айнан шу штат қаторига бириктирилади (Employee.staff_position),
+    # бир хил номли қаторлар бўлса ҳам ўзи қўшилган қаторда туради. Цех, бўлим ёки лавозим формада ўзгартирилган бўлса
+    # (қаторга мос эмас) — эътиборга олинмайди: ходим оддийгина яратилади.
+    staff_position_id = serializers.IntegerField(write_only=True, required=False, allow_null=True)
     full_name = serializers.SerializerMethodField()
+    # Лотин тилида кўринадиган тўлиқ исм: ҳар бир қисмнинг *_latin и, киритилмаган бўлса кириллчаси (API_LATIN.md).
+    full_name_latin = serializers.SerializerMethodField()
     base_image_url = serializers.SerializerMethodField()
     # Рўйхатлар учун кичик превью (employees/thumbnails.py); base_image_url — асл фото, ўзгармайди (TB, Face ID).
     base_image_thumb_url = serializers.SerializerMethodField()
@@ -701,7 +712,8 @@ class EmployeeSerializer(serializers.ModelSerializer):
             'last_name',
             'surname',
             'full_name',
-            # Лотинча (янги алифбо) қийматлар: бўш — сайт кириллчадан автоматик ўгиради (employees/latin.py).
+            'full_name_latin',
+            # Лотинча (янги алифбо) қийматлар: бўш — киритилмаган, лотин тилида кириллчаси кўрсатилади (автоматик ўгирилмайди).
             'first_name_latin',
             'last_name_latin',
             'surname_latin',
@@ -730,6 +742,7 @@ class EmployeeSerializer(serializers.ModelSerializer):
             'department_name',
             'section_name',
             'boss_full_name',
+            'staff_position_id',
             'position',
             'position_category',
             'position_category_id',
@@ -888,6 +901,7 @@ class EmployeeSerializer(serializers.ModelSerializer):
         department_name = validated_data.pop('department_name', '').strip()
         section_name = validated_data.pop('section_name', '').strip()
         boss_full_name = validated_data.pop('boss_full_name', '').strip()
+        staff_position_id = validated_data.pop('staff_position_id', None)
         password = validated_data.pop('password', '').strip()
         validated_data.pop('password_confirm', None)
         department, section = self._resolve_department_section(
@@ -899,6 +913,12 @@ class EmployeeSerializer(serializers.ModelSerializer):
         )
         validated_data['department'] = department
         validated_data['section'] = section
+        staff_position = self._matching_staff_position(staff_position_id, validated_data)
+        if staff_position is not None:
+            validated_data['staff_position'] = staff_position
+            # Лотинчаси юборилмаган бўлса (кирилл тилидаги саҳифада майдон йўқ) — штатга қўйишдагидек қатор лотинчаси.
+            if 'position_latin' not in validated_data:
+                validated_data['position_latin'] = staff_position_latin(staff_position)
         if password:
             validated_data['password_hash'] = make_password(password)
 
@@ -925,6 +945,7 @@ class EmployeeSerializer(serializers.ModelSerializer):
         department_name = validated_data.pop('department_name', '').strip()
         section_name = validated_data.pop('section_name', '').strip()
         boss_full_name = validated_data.pop('boss_full_name', '').strip()
+        validated_data.pop('staff_position_id', None)   # фақат яратишда; штатдаги ўрни «Штат» саҳифасида ўзгартирилади
         password = validated_data.pop('password', '').strip()
         login_value = validated_data.get('login', instance.login).strip()
         is_active = validated_data.get('is_active', instance.is_active)
@@ -976,6 +997,23 @@ class EmployeeSerializer(serializers.ModelSerializer):
         self._apply_replacement(employee)
         return employee
 
+    @staticmethod
+    def _matching_staff_position(staff_position_id, validated_data):
+        """Штат қатори — фақат ходимнинг цехи, бўлими ва лавозими (номи) унга мос бўлса; акс ҳолда None."""
+        if not staff_position_id:
+            return None
+        position = StaffPosition.objects.filter(pk=staff_position_id).first()
+        department = validated_data.get('department')
+        section = validated_data.get('section')
+        if (
+            position is None
+            or position.department_id != getattr(department, 'pk', None)
+            or position.section_id != getattr(section, 'pk', None)
+            or normalize_position(position.name) != normalize_position(validated_data.get('position'))
+        ):
+            return None
+        return position
+
     def _resolve_department_section(self, department, section, department_name, section_name, boss_full_name):
         if department is None and department_name:
             department, _ = Department.objects.get_or_create(
@@ -996,6 +1034,9 @@ class EmployeeSerializer(serializers.ModelSerializer):
 
     def get_full_name(self, obj):
         return str(obj)
+
+    def get_full_name_latin(self, obj) -> str:
+        return employee_latin_full_name(obj)
 
     def get_base_image_url(self, obj):
         if not obj.base_image:

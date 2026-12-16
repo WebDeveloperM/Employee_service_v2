@@ -20,7 +20,7 @@ from .import_template import IMPORT_COLUMNS
 from .latin import LANG_LATIN, employee_overrides, request_lang
 from .latin_import import AUTOMATIC_HEADERS as LATIN_AUTOMATIC_HEADERS, LATIN_FIELDS, TABEL_HEADER as LATIN_TABEL_HEADER
 from .template_views import EmployeeImportExcelTemplateView
-from .models import Department, EMPLOYEE_STATUS_CHOICES, Employee, EmployeeCategory, PositionCategory, Section, ROLE_ADMIN, ROLE_CHOICES, ROLE_HR, UserProfile, WorkSchedule
+from .models import Department, EMPLOYEE_STATUS_CHOICES, Employee, EmployeeCategory, PositionCategory, Section, ROLE_ADMIN, ROLE_CHOICES, ROLE_HR, StaffPosition, UserProfile, WorkSchedule
 from .ordering import order_sections_by_code
 from .permissions import is_admin_or_hr
 from .security import (
@@ -33,6 +33,7 @@ from .security import (
     start_pending_face_auth,
 )
 from .sections_tree import annotate_path_labels, order_depth_first
+from .staff import is_no_staff_section_name, staff_position_latin
 
 
 PENDING_FACE_AUTH_USER_ID = 'pending_face_auth_user_id'
@@ -439,6 +440,27 @@ class StaffWebView(AuthenticatedTemplateView):
         return render(request, self.template_name)
 
 
+def staff_position_prefill(raw_id):
+    """«Штат» саҳифасидаги «Янги ходим» тугмаси (?staff_position=<id>): шу штат лавозимининг цехи, бўлими ва номи.
+
+    Ходим қўшиш саҳифасида шулар (цех раҳбари — цехдан) тўлдирилган туради; сақланганда ходим шу қаторга
+    бириктирилади (EmployeeSerializer.staff_position_id). Номаълум ёки нотўғри id — оддий бўш саҳифа.
+    """
+    raw_id = str(raw_id or '').strip()
+    if not raw_id.isdigit():
+        return None
+    position = StaffPosition.objects.select_related('section').filter(pk=int(raw_id)).first()
+    if position is None or (position.section_id and is_no_staff_section_name(position.section.name)):
+        return None
+    return {
+        'staff_position_id': position.pk,
+        'department_id': position.department_id,
+        'section_id': position.section_id,
+        'position': position.name,
+        'position_latin': staff_position_latin(position),
+    }
+
+
 class EmployeeCreateWebView(AuthenticatedTemplateView):
     template_name = 'employee_create.html'
 
@@ -447,6 +469,7 @@ class EmployeeCreateWebView(AuthenticatedTemplateView):
         if denied is not None:
             return denied
         return render(request, self.template_name, {
+            'staff_prefill': staff_position_prefill(request.GET.get('staff_position')),
             # Лотин тилида юқорида лотинча исм, фамилия, отасининг исми ва лавозим; кириллчаси (мажбурий) пастки картада.
             'latin_edit': request_lang(request) == LANG_LATIN,
             'departments': Department.objects.order_by('sort_order', 'name'),

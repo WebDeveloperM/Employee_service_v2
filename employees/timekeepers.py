@@ -14,6 +14,7 @@ from typing import NamedTuple
 from django.db import models, transaction
 from django.utils import timezone
 
+from .latin import employee_latin_full_name
 from .models import Department, Employee, Timekeeper
 from .staff import is_leadership_department, staff_tree_order
 
@@ -58,6 +59,11 @@ def active_assignment(tabel_number):
     )
 
 
+def department_brief(department):
+    """Цех ҳақида қисқа маълумот (API жавоби учун): name_latin бўш — киритилмаган (API_LATIN.md)."""
+    return {'id': department.id, 'name': department.name, 'name_latin': department.name_latin}
+
+
 def timekeeper_brief(assignment):
     """Тайинлов ҳақида маълумот (API жавоби учун)."""
     employee = assignment.employee
@@ -65,7 +71,9 @@ def timekeeper_brief(assignment):
         'employee_id': employee.id,
         'tabel_number': employee.tabel_number,
         'full_name': str(employee),
+        'full_name_latin': employee_latin_full_name(employee),   # лотин тилида кўрсатиш учун (API_LATIN.md)
         'position': employee.position,
+        'position_latin': employee.position_latin,
         'is_active': bool(employee.is_active and not employee.is_deleted),   # False бўлса, у номидан иш қилиб бўлмайди
         'assigned_at': timezone.localtime(assignment.created_at).isoformat(),
     }
@@ -97,7 +105,7 @@ def assignments_payload(*, assigned=None, tabel_number=''):
 
 def department_assignment(department, assignment, *, employee_count=None):
     item = {
-        'department': {'id': department.id, 'name': department.name},
+        'department': department_brief(department),
         'timekeeper': timekeeper_brief(assignment) if assignment is not None else None,
     }
     if employee_count is not None:
@@ -121,7 +129,7 @@ def assign_timekeeper(department, employee):
     if other is not None:
         raise TimekeeperError(
             f'Бу ходим аллақачон «{other.department.name}» цехининг табелчиси.', 'already_timekeeper_elsewhere',
-            {'department': {'id': other.department_id, 'name': other.department.name}},
+            {'department': department_brief(other.department)},
         )
     if employee.department_id != department.id:
         raise TimekeeperError('Табелчи шу цехнинг ўз ходими бўлиши керак.', 'employee_not_in_department')

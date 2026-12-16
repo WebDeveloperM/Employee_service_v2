@@ -383,10 +383,29 @@
     </div>
 </div>
 
+{# «Штат» саҳифасидаги «Янги ходим» тугмасидан (?staff_position=<id>): лавозим, цех, бўлим (цех раҳбари — цехдан) тўлдирилади. #}
+{% if staff_prefill %}{{ staff_prefill|json_script:"staffPrefill" }}{% endif %}
+
 <script>
+    const staffPrefill = (function () {
+        const node = document.getElementById('staffPrefill');
+        return node ? JSON.parse(node.textContent) : null;
+    })();
+
     document.addEventListener('DOMContentLoaded', function () {
-        refreshSectionOptions();
+        if (staffPrefill) {
+            document.getElementById('department_id').value = String(staffPrefill.department_id);
+        }
+        // Цех танланган бўлса, бўлимлар шу цехникигача қисқаради ва цех раҳбари тўлади.
+        refreshSectionOptions(staffPrefill && staffPrefill.section_id ? staffPrefill.section_id : '');
         syncInlineDepartmentSelect();
+        if (staffPrefill) {
+            document.getElementById('position').value = staffPrefill.position;
+            const positionLatin = document.getElementById('position_latin');   // фақат лотин тилида бор
+            if (positionLatin) {
+                positionLatin.value = staffPrefill.position_latin || '';
+            }
+        }
 
         IMask(document.getElementById('phone_number_1'), { mask: '+{998} 00 000 00 00' });
         IMask(document.getElementById('phone_number_2'), { mask: '+{998} 00 000 00 00' });
@@ -728,6 +747,10 @@
         }
         if (sectionId) {
             formData.append('section_id', sectionId);
+        }
+        // «Штат»дан келган бўлса — ходим айнан шу штат қаторига бириктирилади (цех, бўлим ва лавозим ўзгартирилмаган бўлса).
+        if (staffPrefill) {
+            formData.append('staff_position_id', String(staffPrefill.staff_position_id));
         }
 
         const imageFile = document.getElementById('base_image').files[0];

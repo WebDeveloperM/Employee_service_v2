@@ -84,6 +84,23 @@ def clean_latin_value(value):
     return old_latin_to_new(value)
 
 
+def search_variants(text):
+    """Қидирув сўзи ва унинг янги алифбодаги шакли: «Shukrulla» → [«Shukrulla», «Şukrulla»].
+
+    Лотинча майдонлар янги алифбода сақланади (clean_latin_value), шунинг учун эски ёзувдаги (sh, ch, oʻ, gʻ) сўз ҳам
+    топилсин. Кирилл сўз ўзгармайди.
+    """
+    text = ' '.join(str(text or '').split())
+    if not text:
+        return []
+    variants = [text]
+    if not has_cyrillic(text):
+        converted = old_latin_to_new(text)
+        if converted != text:
+            variants.append(converted)
+    return variants
+
+
 def request_lang(request):
     return LANG_LATIN if request is not None and request.COOKIES.get(LANG_COOKIE) == LANG_LATIN else LANG_CYRILLIC
 

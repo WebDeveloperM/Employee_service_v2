@@ -18,6 +18,26 @@ Hujjatdagi hamma narsa koddagi holatga mos: har bir manzil, maydon, holat va xat
   server tomonidan `400` bilan rad etiladi. So'rov **tanasi** (JSON) esa oddiy UTF-8 bo'ladi.
 - Xato matnlari kirill yoki ingliz tilida bo'lishi va o'zgarishi mumkin. Umumiy xatolarda mashina uchun barqaror
   **`code`** bor — **matnga emas, `code`ga tayaning**. Maydon xatolarida (`{"maydon": ["…"]}`) maydon nomiga tayaning.
+- Nomlarning lotin yozuvidagi (yangi alifbo: ö, ğ, ş, ç) variantlari `*_latin` maydonlarida keladi. Ularni ko'rsatish,
+  qidirish va yozish qoidalari: [`API_LATIN.md`](API_LATIN.md).
+
+## Yangilik (2026-12-15): lotincha maydonlar
+
+Javoblarga **qo'shimcha** lotincha maydonlar qo'shildi. Avvalgi maydonlar, manzillar va xatolar o'zgarmadi, shuning uchun
+sizning tizimda hech narsa o'zgartirish **shart emas**.
+
+| Qayerda | Yangi maydonlar |
+|---|---|
+| Sex obyekti (`department`) | `name_latin` |
+| Tabelchi obyekti (3.2) | `full_name_latin`, `position_latin` |
+| `PUT` javobidagi `replaced` (3.5) | `full_name_latin` |
+| Ma'lumotnomalar (4.2) | `sections[].name_latin`, `sections[].path_latin`, `statuses[].label_latin`, `genders[].label_latin` |
+| Xodim obyekti (4.5) | `first_name_latin`, `last_name_latin`, `surname_latin`, `full_name_latin`, `position_latin`, `status_label_latin`, `section.name_latin`, `section.path_latin`, `replacement.full_name_latin` |
+| `PATCH` (5.1) | `first_name_latin`, `last_name_latin`, `surname_latin`, `position_latin` endi yoziladi |
+| `search` (4.3) | lotincha ism, familiya va lavozimdan ham qidiradi (eski yozuvdagi `sh`, `ch`, `o'`, `g'` ham) |
+
+`X_latin` bo'sh bo'lsa, lotinchasi hali kiritilmagan: lotin tilida `X` ni ko'rsating. `full_name_latin`, `path_latin`,
+`status_label_latin` va `label_latin` tayyor: ularni to'g'ridan-to'g'ri ko'rsating. Batafsil: `API_LATIN.md`.
 
 ## 0. O'zgarishlar (2026-11-26): tabelchi ES'ga login-parol bilan kirmaydi
 
@@ -113,7 +133,9 @@ Authorization: Bearer <KALIT>
   "employee_id": 1,
   "tabel_number": "101",
   "full_name": "Валиев Али",
+  "full_name_latin": "Valiyev Ali",
   "position": "Фаррош",
+  "position_latin": "Farroş",
   "is_active": true,
   "assigned_at": "2026-11-25T16:41:08.083103+05:00"
 }
@@ -122,6 +144,7 @@ Authorization: Bearer <KALIT>
 | Maydon | Ma'nosi |
 |---|---|
 | `tabel_number` | Tabelchi xodimning tabel raqami — `timekeeper_tabel` sifatida shuni ishlating |
+| `full_name_latin`, `position_latin` | Lotin yozuvida (`API_LATIN.md`). `position_latin` bo'sh — kiritilmagan; `full_name_latin` doim tayyor |
 | `is_active` | `false` — xodim ES'da faol emas yoki o'chirilgan. U **nomidan ish qilib bo'lmaydi** (`not_a_timekeeper`); yangi tabelchi tayinlang |
 
 ### 3.3 `GET /api/v1/timekeeper-assignments/` — barcha sexlar va ularning tabelchilari
@@ -139,12 +162,13 @@ Solishtirish (reconcile) uchun ham, **sex `id` larini bilish uchun ham** shu ro'
   "count": 2,
   "results": [
     {
-      "department": {"id": 1, "name": "1-Цех Биринчи"},
-      "timekeeper": {"employee_id": 1, "tabel_number": "101", "full_name": "Валиев Али", "position": "Фаррош",
+      "department": {"id": 1, "name": "1-Цех Биринчи", "name_latin": "1-Sex Birinçi"},
+      "timekeeper": {"employee_id": 1, "tabel_number": "101", "full_name": "Валиев Али", "full_name_latin": "Valiyev Ali",
+                     "position": "Фаррош", "position_latin": "Farroş",
                      "is_active": true, "assigned_at": "2026-11-25T16:41:08.083103+05:00"},
       "employee_count": 2
     },
-    {"department": {"id": 2, "name": "2-Цех Иккинчи"}, "timekeeper": null, "employee_count": 1}
+    {"department": {"id": 2, "name": "2-Цех Иккинчи", "name_latin": ""}, "timekeeper": null, "employee_count": 1}
   ]
 }
 ```
@@ -154,7 +178,7 @@ Solishtirish (reconcile) uchun ham, **sex `id` larini bilish uchun ham** shu ro'
 ### 3.4 `GET /api/v1/timekeeper-assignments/{department_id}/` — bitta sex
 
 ```json
-{"department": {"id": 2, "name": "2-Цех Иккинчи"}, "timekeeper": null}
+{"department": {"id": 2, "name": "2-Цех Иккинчи", "name_latin": ""}, "timekeeper": null}
 ```
 
 Sex yo'q → `404`, `code: department_not_found`.
@@ -173,9 +197,9 @@ Content-Type: application/json
 
 ```json
 {
-  "department": {"id": 2, "name": "2-Цех Иккинчи"},
-  "timekeeper": {"employee_id": 3, "tabel_number": "201", "full_name": "Каримов Сардор", "position": "Фаррош",
-                 "is_active": true, "assigned_at": "2026-11-25T16:41:08.097977+05:00"},
+  "department": {"id": 2, "name": "2-Цех Иккинчи", "name_latin": ""},
+  "timekeeper": {"employee_id": 3, "tabel_number": "201", "full_name": "Каримов Сардор", "full_name_latin": "Karimov Sardor",
+                 "position": "Фаррош", "position_latin": "", "is_active": true, "assigned_at": "2026-11-25T16:41:08.097977+05:00"},
   "replaced": null,
   "changed": true
 }
@@ -183,7 +207,7 @@ Content-Type: application/json
 
 | Maydon | Ma'nosi |
 |---|---|
-| `replaced` | Almashtirilgan eski tabelchi `{"tabel_number", "full_name"}`; almashtirish bo'lmasa `null` |
+| `replaced` | Almashtirilgan eski tabelchi `{"tabel_number", "full_name", "full_name_latin"}`; almashtirish bo'lmasa `null` |
 | `changed` | `false` — bu xodim allaqachon shu sexning tabelchisi edi (hech narsa o'zgarmadi) |
 
 **Idempotent**: bir xil so'rovni takrorlash zararsiz (`changed: false`) — tarmoq xatosida qayta yuboring.
@@ -204,7 +228,7 @@ Xatolar:
 
 ```json
 {"detail": "Бу ходим аллақачон «1-Цех Биринчи» цехининг табелчиси.", "code": "already_timekeeper_elsewhere",
- "department": {"id": 1, "name": "1-Цех Биринчи"}}
+ "department": {"id": 1, "name": "1-Цех Биринчи", "name_latin": "1-Sex Birinçi"}}
 ```
 
 **Tabelchini boshqa sexga o'tkazish:** avval eski sexda `DELETE` qiling (yoki o'sha sexga boshqa tabelchi tayinlang), xodimning sexi ES'da
@@ -237,9 +261,9 @@ Tabelchi ishlab turganini tez tekshirish uchun (masalan, tabelchi sahifasini och
 
 ```json
 {
-  "department": {"id": 1, "name": "1-Цех Биринчи"},
-  "timekeeper": {"employee_id": 1, "tabel_number": "101", "full_name": "Валиев Али", "position": "Фаррош",
-                 "is_active": true, "assigned_at": "2026-11-25T16:41:08.083103+05:00"}
+  "department": {"id": 1, "name": "1-Цех Биринчи", "name_latin": "1-Sex Birinçi"},
+  "timekeeper": {"employee_id": 1, "tabel_number": "101", "full_name": "Валиев Али", "full_name_latin": "Valiyev Ali",
+                 "position": "Фаррош", "position_latin": "Farroş", "is_active": true, "assigned_at": "2026-11-25T16:41:08.083103+05:00"}
 }
 ```
 
@@ -249,26 +273,30 @@ Yangilash formasini to'ldirish uchun `id` va qiymatlar:
 
 ```json
 {
-  "department": {"id": 1, "name": "1-Цех Биринчи"},
+  "department": {"id": 1, "name": "1-Цех Биринчи", "name_latin": "1-Sex Birinçi"},
   "sections": [
-    {"id": 1, "code": "1", "name": "Юридик бўлим", "path": "Юридик бўлим", "parent_id": null},
-    {"id": 2, "code": "1", "name": "Ички участка", "path": "Юридик бўлим / Ички участка", "parent_id": 1}
+    {"id": 1, "code": "1", "name": "Юридик бўлим", "name_latin": "Yuridik bölim", "path": "Юридик бўлим",
+     "path_latin": "Yuridik bölim", "parent_id": null},
+    {"id": 2, "code": "1", "name": "Ички участка", "name_latin": "", "path": "Юридик бўлим / Ички участка",
+     "path_latin": "Yuridik bölim / Ички участка", "parent_id": 1}
   ],
-  "position_categories": [{"id": 1, "name": "Раҳбар"}, {"id": 2, "name": "Мутахассис"}],
-  "employee_categories": [{"id": 1, "name": "Бошқарув ходимлари"}],
-  "work_schedules": [{"id": 1, "name": "5 кунлик иш ҳафтасида"}, {"id": 2, "name": "Сменада"}],
+  "position_categories": [{"id": 1, "name": "Раҳбар", "name_latin": "Rahbar"}, {"id": 2, "name": "Мутахассис", "name_latin": ""}],
+  "employee_categories": [{"id": 1, "name": "Бошқарув ходимлари", "name_latin": ""}],
+  "work_schedules": [{"id": 1, "name": "5 кунлик иш ҳафтасида", "name_latin": "5 kunlik iş haftasida"}, {"id": 2, "name": "Сменада", "name_latin": ""}],
   "statuses": [
-    {"value": "working", "label": "Фаол"},
-    {"value": "vacation", "label": "Меҳнат таътилида"},
-    {"value": "business_trip", "label": "Хизмат сафарида"},
-    {"value": "sick_leave", "label": "Касаллик таътилида"},
-    {"value": "childcare_leave", "label": "Бола парваришлаш таътилида"},
-    {"value": "over_staff", "label": "св.шт."},
-    {"value": "inactive", "label": "Фаол эмас"}
+    {"value": "working", "label": "Фаол", "label_latin": "Faol"},
+    {"value": "vacation", "label": "Меҳнат таътилида", "label_latin": "Mehnat ta'tilida"},
+    {"value": "business_trip", "label": "Хизмат сафарида", "label_latin": "Xizmat safarida"},
+    {"value": "sick_leave", "label": "Касаллик таътилида", "label_latin": "Kasallik ta'tilida"},
+    {"value": "childcare_leave", "label": "Бола парваришлаш таътилида", "label_latin": "Bola parvarişlaş ta'tilida"},
+    {"value": "over_staff", "label": "св.шт.", "label_latin": "sv.şt."},
+    {"value": "inactive", "label": "Фаол эмас", "label_latin": "Faol emas"}
   ],
-  "genders": [{"value": "M", "label": "Эркак"}, {"value": "F", "label": "Аёл"}]
+  "genders": [{"value": "M", "label": "Эркак", "label_latin": "Erkak"}, {"value": "F", "label": "Аёл", "label_latin": "Ayol"}]
 }
 ```
+
+`name_latin` bo'sh — lotinchasi kiritilmagan. `path_latin` va `label_latin` tayyor (`API_LATIN.md`).
 
 `sections` — **faqat tabelchining o'z sexi** bo'limlari (ichma-ich bo'lim ota-bo'limidan keyin keladi).
 Toifalar va ish tartiblari umumiy ro'yxat.
@@ -280,7 +308,7 @@ bo'yicha, ichida lavozim tartibi, keyin familiya.
 
 | Parametr | Ma'nosi |
 |---|---|
-| `search` | Ism, familiya, otasining ismi, tabel yoki lavozimdan qidiradi. Bir nechta so'z — hammasi mos kelishi kerak |
+| `search` | Ism, familiya, otasining ismi, tabel yoki lavozimdan qidiradi — kirillchasidan ham, lotinchasidan ham (eski yozuvdagi `sh`, `ch`, `o'`, `g'` ham topiladi: `API_LATIN.md`, 5-bo'lim). Bir nechta so'z — hammasi mos kelishi kerak |
 | `tabel_number` | Aniq tabel raqami |
 | `status` | Bitta holat: `working`, `vacation`, `business_trip`, `sick_leave`, `childcare_leave`, `over_staff`, `inactive` |
 | `updated_since` | ISO 8601 vaqt: shundan keyin o'zgargan xodimlar (sinxronlash uchun), masalan `2026-11-25T09:00:00+05:00` |
@@ -312,13 +340,19 @@ Noto'g'ri `status` yoki `updated_since` — `400` (`{"status": ["…"]}`). Sahif
   "last_name": "Тошев",
   "surname": "Алишерович",
   "full_name": "Тошев Бобур Алишерович",
+  "first_name_latin": "Bobur",
+  "last_name_latin": "Toşev",
+  "surname_latin": "",
+  "full_name_latin": "Toşev Bobur Алишерович",
   "gender": "M",
   "date_of_birth": "30/12/1990",
   "phone_number_1": "+998 90 111 22 33",
   "phone_number_2": "",
-  "department": {"id": 1, "name": "1-Цех Биринчи"},
-  "section": {"id": 1, "code": "1", "name": "Юридик бўлим", "path": "Юридик бўлим"},
+  "department": {"id": 1, "name": "1-Цех Биринчи", "name_latin": "1-Sex Birinçi"},
+  "section": {"id": 1, "code": "1", "name": "Юридик бўлим", "name_latin": "Yuridik bölim", "path": "Юридик бўлим",
+              "path_latin": "Yuridik bölim"},
   "position": "Бош муҳандис",
+  "position_latin": "Boş muhandis",
   "grade": "4*",
   "date_of_employment": "01/05/2020",
   "date_of_change_position": "15/01/2024",
@@ -327,9 +361,10 @@ Noto'g'ri `status` yoki `updated_since` — `400` (`{"status": ["…"]}`). Sahif
   "work_schedule": {"id": 1, "name": "5 кунлик иш ҳафтасида"},
   "status": "vacation",
   "status_label": "Меҳнат таътилида",
+  "status_label_latin": "Mehnat ta'tilida",
   "is_active": true,
   "work_status": "vacation",
-  "replacement": {"id": 1, "tabel_number": "101", "full_name": "Валиев Али"},
+  "replacement": {"id": 1, "tabel_number": "101", "full_name": "Валиев Али", "full_name_latin": "Valiyev Ali"},
   "special_clothing_size": "", "clothe_size": "", "shoe_size": "42", "jacket_size": "", "tshirt_size": "",
   "base_image_url": "https://192.168.101.6:5000/media/employee_base_images/9154-bobur.jpg",
   "base_image_thumb_url": "https://192.168.101.6:5000/media/thumbs/256v2/employee_base_images/9154-bobur.jpg.jpg",
@@ -345,6 +380,9 @@ Noto'g'ri `status` yoki `updated_since` — `400` (`{"status": ["…"]}`). Sahif
 - Sanalar `DD/MM/YYYY`, bo'lmasa `null`.
 - Javobda **parol, login, rol va ichki integratsiya maydonlari yo'q**.
 - Fotosurat havolalari (`base_image_url`, `base_image_thumb_url`) — faqat ko'rsatish uchun; rasm ES serveridan yuklanadi.
+- `*_latin` — lotin yozuvida (yangi alifbo). Bo'sh bo'lsa, lotinchasi kiritilmagan: lotin tilida kirillchasini ko'rsating.
+  `full_name_latin`, `section.path_latin` va `status_label_latin` tayyor (har bir qismi lotinchasi, bo'lmasa kirillchasi).
+  Batafsil: `API_LATIN.md`.
 
 ## 5. Xodimni yangilash — `PATCH /api/v1/timekeeper/{timekeeper_tabel}/employees/{tabel_number}/`
 
@@ -367,11 +405,13 @@ Content-Type: application/json
 | `first_name` | matn, ≤ 255 | Bo'sh bo'lmasin |
 | `last_name` | matn, ≤ 255 | Bo'sh bo'lmasin |
 | `surname` | matn, ≤ 255 | Bo'sh bo'lishi mumkin |
+| `first_name_latin`, `last_name_latin`, `surname_latin` | matn, ≤ 255 | Lotin yozuvida. Eski yozuv (`sh`, `ch`, `o'`, `g'`) yangi alifboga o'giriladi; kirill harfi bo'lsa `400`; `""` — lotinchani o'chirish (`API_LATIN.md`, 6-bo'lim) |
 | `gender` | `"M"`, `"F"` yoki `""` | Ma'lumotnoma: `genders` |
 | `date_of_birth` | sana yoki `null` | `DD.MM.YYYY`, `DD/MM/YYYY` yoki `YYYY-MM-DD`; `null` — tozalash |
 | `phone_number_1`, `phone_number_2` | matn, ≤ 20 belgi | Tavsiya: `+998 90 123 45 67`; `""` — tozalash |
 | `section_id` | son yoki `null` | `reference/` dagi `sections[].id`, **faqat o'z sexidan**; `null` — bo'limsiz |
 | `position` | matn | Lavozim nomi. Shtat qatori bilan nom bo'yicha moslanadi (bo'shliq va harf registri hisobga olinmaydi) |
+| `position_latin` | matn | Lavozimning lotinchasi; qoidalar `first_name_latin` dagidek. `position` ni o'zgartirsangiz va lotinchasini bilsangiz, ikkalasini birga yuboring |
 | `grade` | `"4"`, `"12"`, `"12*"` | 1–2 xonali raqam, oxirida ixtiyoriy `*`. `"04*"` → `"4*"`. `""`/`null` — tozalash |
 | `date_of_employment` | sana yoki `null` | Sana formatlari yuqoridagidek |
 | `date_of_change_position` | sana yoki `null` | Sana formatlari yuqoridagidek |

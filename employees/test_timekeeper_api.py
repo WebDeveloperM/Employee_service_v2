@@ -142,7 +142,7 @@ class AccessTests(ApiTestBase):
     def test_info_shows_who_and_where(self):
         data = self.api.get(self.url()).json()
 
-        self.assertEqual(data['department'], {'id': self.dept_a.id, 'name': self.dept_a.name})
+        self.assertEqual(data['department'], {'id': self.dept_a.id, 'name': self.dept_a.name, 'name_latin': ''})
         self.assertEqual((data['timekeeper']['tabel_number'], data['timekeeper']['is_active']), ('101', True))
 
     def test_no_throttle(self):
@@ -167,7 +167,7 @@ class ReferenceTests(ApiTestBase):
 
         data = self.api.get(self.url('reference/')).json()
 
-        self.assertEqual(data['department'], {'id': self.dept_a.id, 'name': self.dept_a.name})
+        self.assertEqual(data['department'], {'id': self.dept_a.id, 'name': self.dept_a.name, 'name_latin': ''})
         self.assertEqual({item['id'] for item in data['sections']}, {self.dept_a_section.id, child.id})
         self.assertEqual([item['path'] for item in data['sections']], ['Юридик бўлим', 'Юридик бўлим / Ички участка'])
         self.assertEqual([item['id'] for item in data['position_categories']], list(PositionCategory.objects.values_list('id', flat=True)))
@@ -252,8 +252,11 @@ class EmployeeReadTests(ApiTestBase):
         data = self.api.get(self.url('employees/102/')).json()
 
         self.assertEqual(data['tabel_number'], '102')
-        self.assertEqual(data['department'], {'id': self.dept_a.id, 'name': self.dept_a.name})
-        self.assertEqual(data['section'], {'id': self.dept_a_section.id, 'code': '1', 'name': 'Юридик бўлим', 'path': 'Юридик бўлим'})
+        self.assertEqual(data['department'], {'id': self.dept_a.id, 'name': self.dept_a.name, 'name_latin': ''})
+        self.assertEqual(data['section'], {
+            'id': self.dept_a_section.id, 'code': '1', 'name': 'Юридик бўлим', 'name_latin': '', 'path': 'Юридик бўлим',
+            'path_latin': 'Юридик бўлим',   # лотинчаси киритилмаган: кириллчаси (API_LATIN.md)
+        })
         self.assertEqual((data['status'], data['status_label'], data['is_active']), ('working', 'Фаол', True))
         self.assertIsNone(data['replacement'])
         self.assertEqual(data['phone_number_1'], '+998901112233')
@@ -324,7 +327,7 @@ class EmployeeUpdateTests(ApiTestBase):
         self.assertEqual(response.status_code, 200, response.content)
         data = response.json()
         self.assertEqual((data['status'], data['status_label']), ('vacation', 'Меҳнат таътилида'))
-        self.assertEqual(data['replacement'], {'id': self.ali.id, 'tabel_number': '101', 'full_name': str(self.ali)})
+        self.assertEqual(data['replacement'], {'id': self.ali.id, 'tabel_number': '101', 'full_name': str(self.ali), 'full_name_latin': str(self.ali)})
         self.assertEqual(EmployeeReplacement.objects.get().substitute_id, self.ali.id)
 
         back = self.patch({'status': 'working'}).json()

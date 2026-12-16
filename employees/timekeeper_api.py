@@ -32,6 +32,7 @@ from .models import (
     Department, EMPLOYEE_STATUS_CHOICES, Employee, EmployeeCategory, PositionCategory, Section, Timekeeper, WorkSchedule,
     STATUS_INACTIVE, STATUS_WORKING,
 )
+from .latin import employee_latin_full_name, search_variants, to_latin
 from .ordering import order_sections_by_code
 from .permissions import is_service_api_request
 from .sections_tree import SectionIndex, annotate_path_labels, order_depth_first
@@ -42,7 +43,8 @@ from .serializers import (
 )
 from .staff import StaffTreeOrder
 from .timekeepers import (
-    TimekeeperError, active_assignment, assign_timekeeper, assignments_payload, department_assignment, remove_timekeeper,
+    TimekeeperError, active_assignment, assign_timekeeper, assignments_payload, department_assignment, department_brief,
+    remove_timekeeper,
 )
 
 STATUS_LABELS = dict(EMPLOYEE_STATUS_CHOICES)
@@ -202,7 +204,9 @@ class TimekeeperAssignmentDetailView(ServiceKeyApiMixin, APIView):
         return Response({
             'department': payload['department'],
             'timekeeper': payload['timekeeper'],
-            'replaced': {'tabel_number': replaced.tabel_number, 'full_name': str(replaced)} if replaced is not None else None,
+            'replaced': {
+                'tabel_number': replaced.tabel_number, 'full_name': str(replaced), 'full_name_latin': employee_latin_full_name(replaced),
+            } if replaced is not None else None,
             'changed': result.changed,
         })
 
@@ -243,16 +247,22 @@ class TimekeeperReferenceView(TimekeeperActingMixin, APIView):
         sections = Section.objects.filter(department=department).select_related('department')
         ordered = annotate_path_labels(order_depth_first(order_sections_by_code(sections)))
         return Response({
-            'department': {'id': department.pk, 'name': department.name},
+            'department': department_brief(department),
             'sections': [
-                {'id': section.pk, 'code': section.code, 'name': section.name, 'path': section.path_label, 'parent_id': section.parent_id}
+                {
+                    'id': section.pk, 'code': section.code, 'name': section.name, 'name_latin': section.name_latin,
+                    'path': section.path_label, 'path_latin': section.path_label_latin, 'parent_id': section.parent_id,
+                }
                 for section in ordered
             ],
             'position_categories': PositionCategorySerializer(PositionCategory.objects.all(), many=True).data,
             'employee_categories': EmployeeCategorySerializer(EmployeeCategory.objects.all(), many=True).data,
             'work_schedules': WorkScheduleSerializer(WorkSchedule.objects.all(), many=True).data,
-            'statuses': [{'value': value, 'label': label} for value, label in EMPLOYEE_STATUS_CHOICES],
-            'genders': [{'value': value, 'label': label} for value, label in Employee._meta.get_field('gender').choices],
+            # label_latin — сайтнинг «Özbek (lotin)» тилидаги матни (бу сайт матни, маълумот эмас: доим ўгирилади).
+            'statuses': [{'value': value, 'label': label, 'label_latin': to_latin(label)} for value, label in EMPLOYEE_STATUS_CHOICES],
+            'genders': [
+                {'value': value, 'label': label, 'label_latin': to_latin(label)} for value, label in Employee._meta.get_field('gender').choices
+            ],
         })
 
 
@@ -275,18 +285,21 @@ class TimekeeperApiEmployeeSerializer(TimekeeperManagedEmployeeSerializer):
     section = serializers.SerializerMethodField()
     status = serializers.SerializerMethodField()
     status_label = serializers.SerializerMethodField()
+    status_label_latin = serializers.SerializerMethodField()
     replacement = serializers.SerializerMethodField()
 
     class Meta(TimekeeperManagedEmployeeSerializer.Meta):
         fields = [
             'id', 'tabel_number', 'slug',
-            'first_name', 'last_name', 'surname', 'full_name', 'gender', 'date_of_birth',
+            'first_name', 'last_name', 'surname', 'full_name',
+            'first_name_latin', 'last_name_latin', 'surname_latin', 'full_name_latin',   # лотинча: API_LATIN.md
+            'gender', 'date_of_birth',
             'phone_number_1', 'phone_number_2',
             'department', 'section', 'section_id',
-            'position', 'grade', 'date_of_employment', 'date_of_change_position',
+            'position', 'position_latin', 'grade', 'date_of_employment', 'date_of_change_position',
             'position_category', 'position_category_id', 'employee_category', 'employee_category_id',
             'work_schedule', 'work_schedule_id',
-            'status', 'status_label', 'is_active', 'work_status', 'replacement', 'replacement_employee_id',
+            'status', 'status_label', 'status_label_latin', 'is_active', 'work_status', 'replacement', 'replacement_employee_id',
             'special_clothing_size', 'clothe_size', 'shoe_size', 'jacket_size', 'tshirt_size',
             'base_image_url', 'base_image_thumb_url',
             'created_at', 'updated_at',
@@ -294,7 +307,7 @@ class TimekeeperApiEmployeeSerializer(TimekeeperManagedEmployeeSerializer):
         read_only_fields = ['slug', 'created_at', 'updated_at']
 
     def get_department(self, obj) -> dict:
-        return {'id': obj.department_id, 'name': obj.department.name} if obj.department_id else None
+        return department_brief(obj.department) if obj.department_id else None
 
     def get_section(self, obj) -> dict:
         if not obj.section_id:
@@ -302,7 +315,10 @@ class TimekeeperApiEmployeeSerializer(TimekeeperManagedEmployeeSerializer):
         if 'section_index' not in self.context:
             self.context['section_index'] = SectionIndex()   # рўйхатда бир марта қурилади (ҳар қаторга эмас)
         index = self.context['section_index']
-        return {'id': obj.section_id, 'code': obj.section.code, 'name': obj.section.name, 'path': index.path(obj.section_id)}
+        return {
+            'id': obj.section_id, 'code': obj.section.code, 'name': obj.section.name, 'name_latin': obj.section.name_latin,
+            'path': index.path(obj.section_id), 'path_latin': index.path(obj.section_id, latin=True),
+        }
 
     def get_status(self, obj) -> str:
         return obj.status_key
@@ -310,12 +326,18 @@ class TimekeeperApiEmployeeSerializer(TimekeeperManagedEmployeeSerializer):
     def get_status_label(self, obj) -> str:
         return STATUS_LABELS.get(obj.status_key, '')
 
+    def get_status_label_latin(self, obj) -> str:
+        return to_latin(STATUS_LABELS.get(obj.status_key, ''))
+
     def get_replacement(self, obj) -> dict:
         record = getattr(obj, 'replacement', None) if hasattr(obj, 'replacement') else None
         if record is None:
             return None
         substitute = record.substitute
-        return {'id': substitute.pk, 'tabel_number': substitute.tabel_number, 'full_name': str(substitute)}
+        return {
+            'id': substitute.pk, 'tabel_number': substitute.tabel_number, 'full_name': str(substitute),
+            'full_name_latin': employee_latin_full_name(substitute),
+        }
 
     def save(self, **kwargs):
         instance = super().save(**kwargs)
@@ -326,6 +348,7 @@ class TimekeeperApiEmployeeSerializer(TimekeeperManagedEmployeeSerializer):
 # PATCH да қабул қилинадиган майдонлар (қолгани рад этилади, сабаби билан).
 WRITABLE_FIELDS = frozenset({
     'first_name', 'last_name', 'surname', 'gender', 'date_of_birth', 'phone_number_1', 'phone_number_2',
+    'first_name_latin', 'last_name_latin', 'surname_latin', 'position_latin',   # янги алифбо; эски ёзув ўгирилади (API_LATIN.md)
     'section_id', 'position', 'grade', 'date_of_employment', 'date_of_change_position',
     'position_category_id', 'employee_category_id', 'work_schedule_id',
     'status', 'replacement_tabel_number',
@@ -394,6 +417,10 @@ class TimekeeperEmployeeUpdateSerializer(serializers.Serializer):
     first_name = serializers.CharField(required=False)
     last_name = serializers.CharField(required=False)
     surname = serializers.CharField(required=False, allow_blank=True)
+    first_name_latin = serializers.CharField(required=False, allow_blank=True, help_text='Лотин алифбосида (бўш — киритилмаган)')
+    last_name_latin = serializers.CharField(required=False, allow_blank=True)
+    surname_latin = serializers.CharField(required=False, allow_blank=True)
+    position_latin = serializers.CharField(required=False, allow_blank=True)
     gender = serializers.ChoiceField(choices=['M', 'F'], required=False, allow_blank=True)
     date_of_birth = serializers.DateField(required=False, allow_null=True, input_formats=EMPLOYEE_DATE_INPUT_FORMATS)
     phone_number_1 = serializers.CharField(required=False, allow_blank=True, max_length=20)
@@ -419,7 +446,7 @@ class TimekeeperEmployeeUpdateSerializer(serializers.Serializer):
     get=extend_schema(
         summary='Цех ходимлари рўйхати', tags=['timekeeper'],
         parameters=[
-            OpenApiParameter('search', str, description='Исм, фамилия, отасининг исми, табель ёки лавозимдан (сўзлар бўйича)'),
+            OpenApiParameter('search', str, description='Исм, фамилия, отасининг исми, табель ёки лавозимдан, кирилл ёки лотинча (сўзлар бўйича)'),
             OpenApiParameter('tabel_number', str, description='Аниқ табель рақами'),
             OpenApiParameter('status', str, description=f'Ҳолат: {", ".join(STATUS_LABELS)}'),
             OpenApiParameter('updated_since', str, description='ISO 8601: шундан кейин ўзгарганлар (масалан 2026-11-25T09:00:00+05:00)'),
@@ -437,10 +464,12 @@ class TimekeeperEmployeeListView(TimekeeperActingMixin, ListAPIView):
         queryset = employee_queryset(self.request.timekeeper_department)
         params = self.request.query_params
         for word in params.get('search', '').split():
-            queryset = queryset.filter(
-                models.Q(first_name__icontains=word) | models.Q(last_name__icontains=word) | models.Q(surname__icontains=word)
-                | models.Q(tabel_number__icontains=word) | models.Q(position__icontains=word)
-            )
+            condition = models.Q()
+            for variant in search_variants(word):   # лотинча майдонлардан ҳам; эски ёзувдаги сўз янги алифбога ўгирилади
+                for field in ('first_name', 'last_name', 'surname', 'tabel_number', 'position',
+                              'first_name_latin', 'last_name_latin', 'surname_latin', 'position_latin'):
+                    condition |= models.Q(**{f'{field}__icontains': variant})
+            queryset = queryset.filter(condition)
         tabel_number = params.get('tabel_number', '').strip()
         if tabel_number:
             queryset = queryset.filter(tabel_number=tabel_number)
