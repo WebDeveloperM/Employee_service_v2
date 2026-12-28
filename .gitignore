@@ -16,6 +16,8 @@ certs/*.key
 __pycache__/
 *.pyc
 media/
+# Passport and diploma scans of employees (settings.PRIVATE_MEDIA_ROOT): never commit.
+private_media/
 
 
 # Audit report with vulnerability details: keep it out of the (shared) repository.

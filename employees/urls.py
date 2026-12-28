@@ -14,6 +14,7 @@ from .views import (
     SectionListApiView,
     UserLoginFaceVerifyApiView,
 )
+from .document_views import EmployeeDocumentDetailTemplateView, EmployeeDocumentListTemplateView
 from .template_views import (
     DepartmentListCreateTemplateView,
     PositionCategoryListCreateTemplateView,
@@ -124,6 +125,8 @@ urlpatterns = [
     path('api/template/employees/import-latin/template/', EmployeeLatinTemplateDownloadView.as_view()),
     path('api/template/employees/<int:pk>/', EmployeeDetailTemplateView.as_view()),
     path('api/template/employees/<int:pk>/certificate/', EmployeeCertificateIssueTemplateView.as_view()),
+    path('api/template/employees/<int:pk>/documents/', EmployeeDocumentListTemplateView.as_view()),
+    path('api/template/employees/<int:pk>/documents/<int:document_id>/', EmployeeDocumentDetailTemplateView.as_view()),
     path('api/template/employees/<int:pk>/replacement-candidates/', EmployeeReplacementCandidatesTemplateView.as_view()),
     path('api/template/employees/stats/', EmployeeStatsTemplateView.as_view()),
     path('api/template/users/', UserListCreateTemplateView.as_view()),

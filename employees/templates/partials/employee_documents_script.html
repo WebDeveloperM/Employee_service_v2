@@ -1,0 +1,200 @@
+{% comment %}
+partials/employee_documents.html учун скрипт: ходимни кўриш, таҳрирлаш ва қўшиш саҳифаларида умумий.
+Саҳифа renderEmployeeDocuments() ни очилганда, saveEmployeeDocuments() ни ходим сақлангандан кейин чақиради.
+{% endcomment %}
+{% if employee_documents %}{{ employee_documents|json_script:'employee-documents-data' }}{% endif %}
+<script>
+    // ===== Ҳужжатлар: паспорт (битта PDF) ва дипломлар (бир нечта PDF) =====
+    // Танланган ва ўчиришга белгиланган файллар фақат «Сақлаш» босилганда серверга боради (фотосурат каби).
+    const documentSettings = JSON.parse(document.getElementById('employee-documents-data')?.textContent || 'null');
+    let employeeDocuments = (documentSettings?.documents || []).map(item => ({ ...item, removed: false }));
+    let pendingDocuments = [];   // { kind, file, url }
+
+    function documentSizeText(bytes) {
+        return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    }
+
+    function buildDocumentRow({ name, url, note, faded, icon, title, onAction }) {
+        const row = document.createElement('div');
+        row.className = 'flex items-center gap-3';
+
+        const mark = document.createElement('i');
+        mark.className = 'fas fa-file-pdf text-red-500';
+        row.appendChild(mark);
+
+        const body = document.createElement('div');
+        body.className = 'min-w-0 flex-1';
+        const link = document.createElement('a');
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.title = name;
+        link.textContent = name;
+        link.setAttribute('data-no-translit', '');   // файл номи — фойдаланувчи маълумоти, лотинчага ўгирилмайди
+        link.className = `block truncate text-sm font-bold ${faded ? 'text-slate-400 line-through' : 'text-[var(--info)] hover:underline'}`;
+        const details = document.createElement('p');
+        details.className = 'text-xs text-slate-500';
+        details.textContent = note;
+        body.append(link, details);
+        row.appendChild(body);
+
+        if (onAction) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.title = title;
+            button.setAttribute('aria-label', title);
+            button.className = 'rounded-xl border border-slate-200 px-3 py-2 text-slate-500 hover:bg-slate-50';
+            const buttonIcon = document.createElement('i');
+            buttonIcon.className = `fas ${icon}`;
+            button.appendChild(buttonIcon);
+            button.addEventListener('click', onAction);
+            row.appendChild(button);
+        }
+        return row;
+    }
+
+    function renderEmployeeDocuments() {
+        if (!documentSettings) {
+            return;
+        }
+        const editable = Boolean(document.getElementById('diplomaFile'));   // кўриш саҳифасида фақат рўйхат
+        ['passport', 'diploma'].forEach(kind => {
+            const list = document.getElementById(`${kind}List`);
+            const pending = pendingDocuments.filter(item => item.kind === kind);
+            const replaced = kind === 'passport' && pending.length > 0;
+            const rows = employeeDocuments.filter(item => item.kind === kind).map(item => {
+                const size = documentSizeText(item.size);
+                const canToggle = editable && !replaced;
+                return buildDocumentRow({
+                    name: item.name,
+                    url: item.url,
+                    note: replaced ? `${size} · сақланганда янгисига алмашади` : (item.removed ? `${size} · сақланганда ўчади` : size),
+                    faded: replaced || item.removed,
+                    icon: item.removed ? 'fa-rotate-left' : 'fa-trash',
+                    title: item.removed ? 'Қайтариш' : 'Ўчириш',
+                    onAction: canToggle ? () => { item.removed = !item.removed; renderEmployeeDocuments(); } : null,
+                });
+            });
+            pending.forEach(item => rows.push(buildDocumentRow({
+                name: item.file.name,
+                url: item.url,
+                note: `${documentSizeText(item.file.size)} · янги, ҳали сақланмаган`,
+                icon: 'fa-times',
+                title: 'Олиб ташлаш',
+                onAction: () => dropPendingDocument(item),
+            })));
+
+            if (!rows.length) {
+                const empty = document.createElement('p');
+                empty.className = 'text-sm text-slate-400';
+                empty.textContent = 'Файл юкланмаган.';
+                rows.push(empty);
+            }
+            list.replaceChildren(...rows);
+        });
+
+        const passportButtonText = document.getElementById('passportButtonText');
+        if (passportButtonText) {
+            const hasPassport = [...employeeDocuments, ...pendingDocuments].some(item => item.kind === 'passport');
+            passportButtonText.textContent = hasPassport ? 'Бошқа PDF танлаш' : 'PDF танлаш';
+        }
+    }
+
+    function dropPendingDocument(item) {
+        URL.revokeObjectURL(item.url);
+        pendingDocuments = pendingDocuments.filter(other => other !== item);
+        renderEmployeeDocuments();
+    }
+
+    function addEmployeeDocuments(kind, input) {
+        const files = Array.from(input.files || []);
+        input.value = '';   // шу файлни қайта танлаш ҳам ишласин
+        const problems = [];
+        files.forEach(file => {
+            if (!file.name.toLowerCase().endsWith('.pdf')) {
+                problems.push(`«${file.name}»: фақат PDF файл юклаш мумкин.`);
+                return;
+            }
+            if (!file.size) {
+                problems.push(`«${file.name}»: файл бўш.`);
+                return;
+            }
+            if (file.size > documentSettings.max_mb * 1024 * 1024) {
+                problems.push(`«${file.name}»: ${documentSettings.max_mb} MB дан катта.`);
+                return;
+            }
+            if (kind === 'passport') {
+                pendingDocuments.filter(item => item.kind === kind).forEach(dropPendingDocument);
+            } else {
+                const count = employeeDocuments.filter(item => item.kind === kind && !item.removed).length
+                    + pendingDocuments.filter(item => item.kind === kind).length;
+                if (count >= documentSettings.max_diplomas) {
+                    problems.push(`«${file.name}»: битта ходимга ${documentSettings.max_diplomas} тагача диплом юклаш мумкин.`);
+                    return;
+                }
+            }
+            pendingDocuments.push({ kind, file, url: URL.createObjectURL(file) });
+        });
+        renderEmployeeDocuments();
+        if (problems.length) {
+            showToast(problems.join('\n'), 'error');
+        }
+    }
+
+    async function sendDocumentRequest(url, options) {
+        const response = await fetch(url, { ...options, headers: { 'X-CSRFToken': getCookie('csrftoken') } });
+        const payload = await response.json().catch(() => null);
+        if (!response.ok) {
+            const error = new Error(extractApiErrorMessage(payload)
+                || (response.status === 413 ? `Файл жуда катта: ${documentSettings.max_mb} MB дан ошмаслиги керак.` : 'Сўров бажарилмади'));
+            error.status = response.status;
+            throw error;
+        }
+        return payload;
+    }
+
+    // Ўчириш ва юклашларни битталаб бажаради. Бажарилгани рўйхатдан чиқади, шунинг учун хатодан кейин «Сақлаш»
+    // қайта босилса, фақат қолганлари юборилади. Хатолар матнини қайтаради.
+    async function saveEmployeeDocuments(employeeId, onProgress) {
+        if (!documentSettings) {
+            return [];
+        }
+        const base = `${API_BASE}/template/employees/${employeeId}/documents/`;
+        const problems = [];
+        const passportReplaced = pendingDocuments.some(item => item.kind === 'passport');
+
+        // Янги паспорт эскисини серверда ўзи алмаштиради: юклаш ўхшамаса, эскиси жойида қолади.
+        for (const item of employeeDocuments.filter(doc => doc.removed && !(passportReplaced && doc.kind === 'passport'))) {
+            try {
+                await sendDocumentRequest(item.url, { method: 'DELETE' });
+            } catch (error) {
+                if (error.status !== 404) {   // 404 — бошқа ойнада аллақачон ўчирилган
+                    problems.push(`«${item.name}» ўчирилмади: ${error.message}`);
+                    continue;
+                }
+            }
+            employeeDocuments = employeeDocuments.filter(doc => doc !== item);
+        }
+
+        const queue = [...pendingDocuments];
+        for (const [index, item] of queue.entries()) {
+            onProgress(index + 1, queue.length);
+            const formData = new FormData();
+            formData.append('kind', item.kind);
+            formData.append('file', item.file);
+            try {
+                const payload = await sendDocumentRequest(base, { method: 'POST', body: formData });
+                if (item.kind === 'passport') {
+                    employeeDocuments = employeeDocuments.filter(doc => doc.kind !== 'passport');
+                }
+                employeeDocuments.push({ ...payload.data, removed: false });
+                pendingDocuments = pendingDocuments.filter(other => other !== item);
+                URL.revokeObjectURL(item.url);
+            } catch (error) {
+                problems.push(`«${item.file.name}» юкланмади: ${error.message}`);
+            }
+        }
+        renderEmployeeDocuments();
+        return problems;
+    }
+</script>

@@ -16,6 +16,7 @@ from rest_framework.response import Response
 
 from .bnpzid import build_bnpzid_redirect, get_bnpzid_authorize_request
 from .dashboard_stats import build_dashboard_charts
+from .document_views import employee_documents_payload
 from .import_template import IMPORT_COLUMNS
 from .latin import LANG_LATIN, employee_overrides, request_lang
 from .latin_import import AUTOMATIC_HEADERS as LATIN_AUTOMATIC_HEADERS, LATIN_FIELDS, TABEL_HEADER as LATIN_TABEL_HEADER
@@ -470,6 +471,7 @@ class EmployeeCreateWebView(AuthenticatedTemplateView):
             return denied
         return render(request, self.template_name, {
             'staff_prefill': staff_position_prefill(request.GET.get('staff_position')),
+            'employee_documents': employee_documents_payload(),
             # Лотин тилида юқорида лотинча исм, фамилия, отасининг исми ва лавозим; кириллчаси (мажбурий) пастки картада.
             'latin_edit': request_lang(request) == LANG_LATIN,
             'departments': Department.objects.order_by('sort_order', 'name'),
@@ -505,6 +507,8 @@ class EmployeeDetailWebView(AuthenticatedTemplateView):
             'employee': employee,
             'latin_page_overrides': latin_page_overrides(request, employee),
             'page_mode': 'view',
+            # Паспорт ва дипломлар — фақат администратор ва HR га (оддий ходимнинг ўз карточкасида ҳам йўқ).
+            'employee_documents': employee_documents_payload(employee) if is_admin_or_hr(request.user) else None,
             'status_choices': EMPLOYEE_STATUS_CHOICES,
             'work_schedules': WorkSchedule.objects.all(),
             'position_categories': PositionCategory.objects.all(),
@@ -539,6 +543,7 @@ class EmployeeEditWebView(AuthenticatedTemplateView):
             # Лотин тилида юқоридаги исм, фамилия, отасининг исми ва лавозим — лотинча қийматлар; кириллчаси пастки картада.
             'latin_edit': request_lang(request) == LANG_LATIN,
             'page_mode': 'edit',
+            'employee_documents': employee_documents_payload(employee),
             'status_choices': EMPLOYEE_STATUS_CHOICES,
             'work_schedules': WorkSchedule.objects.all(),
             'position_categories': PositionCategory.objects.all(),

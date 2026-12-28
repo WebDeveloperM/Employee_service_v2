@@ -1,9 +1,13 @@
 import re
 from decimal import Decimal
 
-from django.db import models
+from django.db import models, transaction
 from django.contrib.auth.models import User, Group
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from django.template.defaultfilters import slugify
+
+from .document_storage import PrivateDocumentStorage, employee_document_path
 
 
 # Ходим разряди: 1–2 хонали рақам ва охирида ихтиёрий «*» (4, 12, 12*).
@@ -402,6 +406,47 @@ class EmployeeBaseImageChangeLog(models.Model):
     def __str__(self):
         label = self.employee_full_name or str(self.employee)
         return f'{label} — {self.created_at:%Y-%m-%d %H:%M:%S}'
+
+
+DOCUMENT_PASSPORT = 'passport'
+DOCUMENT_DIPLOMA = 'diploma'
+DOCUMENT_KIND_CHOICES = [
+    (DOCUMENT_PASSPORT, 'Паспорт'),
+    (DOCUMENT_DIPLOMA, 'Диплом'),
+]
+
+
+class EmployeeDocument(models.Model):
+    """Ходим ҳужжати (PDF): битта паспорт ва бир нечта диплом. Файл /media/ да эмас, ёпиқ жойда (document_storage.py)."""
+
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='documents', verbose_name='Ходим')
+    kind = models.CharField(max_length=20, choices=DOCUMENT_KIND_CHOICES, verbose_name='Ҳужжат тури')
+    file = models.FileField(upload_to=employee_document_path, storage=PrivateDocumentStorage(), max_length=255, verbose_name='Файл')
+    original_name = models.CharField(max_length=255, verbose_name='Файл номи')
+    size = models.PositiveIntegerField(default=0, verbose_name='Ҳажми (байт)')
+    uploaded_by_username = models.CharField(max_length=150, blank=True, default='', verbose_name='Ким юклаган')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Юкланган')
+
+    class Meta:
+        ordering = ['id']
+        verbose_name = 'Ходим ҳужжати'
+        verbose_name_plural = 'Ходим ҳужжатлари'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['employee'], condition=models.Q(kind=DOCUMENT_PASSPORT), name='employee_document_one_passport',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.employee} — {self.get_kind_display()}'
+
+
+@receiver(post_delete, sender=EmployeeDocument)
+def delete_employee_document_file(sender, instance, **kwargs):
+    """Файл ёзув билан бирга ўчади — ходимнинг ўзи ўчирилганда ҳам. Транзакция бекор бўлса, файл жойида қолади."""
+    storage, name = instance.file.storage, instance.file.name
+    if name:
+        transaction.on_commit(lambda: storage.delete(name))
 
 
 class Timekeeper(models.Model):

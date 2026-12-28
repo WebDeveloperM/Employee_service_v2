@@ -145,9 +145,8 @@
                         </div>
                     </div>
                 </div>
-
-               
                 {% endif %}
+                {% if employee_documents %}{% include 'partials/employee_documents.html' %}{% endif %}
             </div>
 
             <div class="panel-card rounded-[28px] p-6">
@@ -579,6 +578,7 @@
     {% endif %}
 </section>
 
+{% include 'partials/employee_documents_script.html' %}
 <script>
     const employeeSlug = '{{ employee.slug }}';
     const employeeId = {{ employee.pk }};
@@ -595,6 +595,7 @@
             syncInlineDepartmentSelect('{{ employee.department_id|default_if_none:"" }}');
         }
         syncClotheSizeVisibility();
+        renderEmployeeDocuments();
 
         const passwordField = document.getElementById('password');
         const passwordConfirmField = document.getElementById('password_confirm');
@@ -1158,6 +1159,26 @@
             const payload = await response.json().catch(() => null);   // JSON бўлмаган жавобда (масалан, сервер хатоси) умумий хабар чиқади
             if (!response.ok) {
                 throw new Error(extractApiErrorMessage(payload) || 'Сўров бажарилмади');
+            }
+
+            // Ходим сақланди: энди ҳужжатлар, ҳар бири алоҳида сўровда (биргаликда 30 MB чегарасига сиғмаслиги мумкин).
+            const problems = await saveEmployeeDocuments(employeeId, (number, total) => {
+                setLoading(saveButton, true, `Ҳужжатлар юкланмоқда: ${number}/${total}`);
+            });
+            if (problems.length) {
+                // Саҳифа ёпилмайди: юкланмаган файллар рўйхатда қолади. Фото ва парол эса аллақачон сақланган — қайта юборилмасин.
+                if (baseImageField) {
+                    baseImageField.value = '';
+                }
+                window._capturedBlob = null;
+                ['password', 'password_confirm'].forEach(id => {
+                    const field = document.getElementById(id);
+                    if (field) {
+                        field.value = '';
+                    }
+                });
+                showToast(['Ходим сақланди, лекин ҳужжатларда хато бор:', ...problems].join('\n'), 'error');
+                return;
             }
 
             showToast('Ходим муваффақиятли янгиланди');

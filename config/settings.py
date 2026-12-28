@@ -215,6 +215,12 @@ MEDIA_REQUIRE_AUTH = env_bool('MEDIA_REQUIRE_AUTH', False)
 MEDIA_X_ACCEL_REDIRECT = env_bool('MEDIA_X_ACCEL_REDIRECT', False)
 MEDIA_X_ACCEL_PREFIX = '/protected-media/'
 
+# Employee documents (passport and diploma PDFs). Never under MEDIA_ROOT: /media/ is open by default and nginx
+# mounts it. Only employees/document_views.py serves these files, to admins and HR. Back it up together with media/.
+PRIVATE_MEDIA_ROOT = BASE_DIR / 'private_media'
+EMPLOYEE_DOCUMENT_MAX_MB = 20   # nginx client_max_body_size is 30M
+EMPLOYEE_DIPLOMA_LIMIT = 20     # per employee
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 LOGIN_URL = '/login/'
