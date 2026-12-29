@@ -34,7 +34,7 @@ from .security import (
     start_pending_face_auth,
 )
 from .sections_tree import annotate_path_labels, order_depth_first
-from .staff import is_no_staff_section_name, staff_position_latin
+from .staff import current_staff_position_id, employee_rate, is_no_staff_section_name, plain_number, staff_position_latin
 
 
 PENDING_FACE_AUTH_USER_ID = 'pending_face_auth_user_id'
@@ -543,6 +543,7 @@ class EmployeeEditWebView(AuthenticatedTemplateView):
             # Лотин тилида юқоридаги исм, фамилия, отасининг исми ва лавозим — лотинча қийматлар; кириллчаси пастки картада.
             'latin_edit': request_lang(request) == LANG_LATIN,
             'page_mode': 'edit',
+            'employee_position': employee_position_payload(employee),
             'employee_documents': employee_documents_payload(employee),
             'status_choices': EMPLOYEE_STATUS_CHOICES,
             'work_schedules': WorkSchedule.objects.all(),
@@ -552,6 +553,21 @@ class EmployeeEditWebView(AuthenticatedTemplateView):
             'departments': Department.objects.order_by('sort_order', 'name'),
             'sections': get_section_choices(),
         })
+
+
+def employee_position_payload(employee):
+    """Таҳрирлаш саҳифасидаги «Лавозим» рўйхати учун: ходимнинг ҳозирги лавозими ва штатдаги ўрни."""
+    return {
+        'staff_position_id': current_staff_position_id(employee),
+        'position': ' '.join((employee.position or '').split()),
+        'department_id': employee.department_id,
+        'section_id': employee.section_id,
+        'staff_rate': plain_number(employee_rate(employee)),   # неча штатда ишлайди: бўш жой шунга етиши керак
+        # Штат ажратилмайдиган бўлимлар («Шогиртлар», «Св.шт.»): уларда рўйхат йўқ, лавозим қўлда ёзилади.
+        'no_staff_section_ids': [
+            pk for pk, name in Section.objects.values_list('pk', 'name') if is_no_staff_section_name(name)
+        ],
+    }
 
 
 class EmployeeDeleteWebView(AuthenticatedTemplateView):

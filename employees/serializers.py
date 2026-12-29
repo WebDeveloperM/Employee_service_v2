@@ -6,6 +6,7 @@ from uuid import uuid4
 from django.contrib.auth.models import User
 from django.contrib.auth.hashers import make_password
 from django.core.files.base import ContentFile
+from django.db import transaction
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.validators import UniqueValidator
@@ -15,7 +16,10 @@ from .latin import clean_latin_value, employee_latin_full_name
 from .permissions import is_admin, is_service_api_request
 from .replacements import ReplacementError, clear_replacement, resolve_substitute, set_replacement
 from .sections_tree import MAX_SECTION_DEPTH, SectionIndex
-from .staff import collect_staff_stats, is_no_staff_section_name, normalize_position, plain_number, position_latin_names, staff_position_latin, vacant_places
+from .staff import (
+    collect_staff_stats, current_staff_position_id, employee_rate, is_no_staff_section_name, normalize_position, plain_number,
+    position_latin_names, staff_position_latin, staff_vacancy_problem, vacant_places,
+)
 from .thumbnails import thumbnail_url
 
 from django.contrib.auth.models import User as AuthUser
@@ -670,9 +674,11 @@ class EmployeeSerializer(serializers.ModelSerializer):
     department_name = serializers.CharField(write_only=True, required=False, allow_blank=True)
     section_name = serializers.CharField(write_only=True, required=False, allow_blank=True)
     boss_full_name = serializers.CharField(write_only=True, required=False, allow_blank=True)
-    # Фақат яратишда: «Штат» саҳифасидаги «Янги ходим» — ходим айнан шу штат қаторига бириктирилади (Employee.staff_position),
-    # бир хил номли қаторлар бўлса ҳам ўзи қўшилган қаторда туради. Цех, бўлим ёки лавозим формада ўзгартирилган бўлса
-    # (қаторга мос эмас) — эътиборга олинмайди: ходим оддийгина яратилади.
+    # Штат қатори: ходим айнан шунга бириктирилади (Employee.staff_position), бир хил номли қаторлар бўлса ҳам ўзида туради.
+    # Яратишда («Штат» саҳифасидаги «Янги ходим») — цех, бўлим ёки лавозим формада ўзгартирилган бўлса (қаторга мос эмас),
+    # эътиборга олинмайди: ходим оддийгина яратилади.
+    # Ўзгартиришда (карточкадаги «Лавозим» рўйхати, 2026-12-29) — лавозим номи шу қатордан олинади; қатор бошқа
+    # бўлинманики ёки унда бўш иш ўрни бўлмаса — 400. Юборилмаса ёки бўш бўлса — штатдаги ўрнига тегилмайди.
     staff_position_id = serializers.IntegerField(write_only=True, required=False, allow_null=True)
     full_name = serializers.SerializerMethodField()
     # Лотин тилида кўринадиган тўлиқ исм: ҳар бир қисмнинг *_latin и, киритилмаган бўлса кириллчаси (API_LATIN.md).
@@ -941,11 +947,12 @@ class EmployeeSerializer(serializers.ModelSerializer):
             self._sync_profile_face_image(employee.user.profile, base_image)
         return employee
 
+    @transaction.atomic
     def update(self, instance, validated_data):
         department_name = validated_data.pop('department_name', '').strip()
         section_name = validated_data.pop('section_name', '').strip()
         boss_full_name = validated_data.pop('boss_full_name', '').strip()
-        validated_data.pop('staff_position_id', None)   # фақат яратишда; штатдаги ўрни «Штат» саҳифасида ўзгартирилади
+        staff_position_id = validated_data.pop('staff_position_id', None)
         password = validated_data.pop('password', '').strip()
         login_value = validated_data.get('login', instance.login).strip()
         is_active = validated_data.get('is_active', instance.is_active)
@@ -959,6 +966,8 @@ class EmployeeSerializer(serializers.ModelSerializer):
         )
         validated_data['department'] = department
         validated_data['section'] = section
+        if staff_position_id:
+            self._choose_staff_position(instance, staff_position_id, validated_data)
         linked_user = instance.user
         base_image = validated_data.get('base_image', serializers.empty)
 
@@ -996,6 +1005,36 @@ class EmployeeSerializer(serializers.ModelSerializer):
             self._sync_profile_face_image(employee.user.profile, base_image)
         self._apply_replacement(employee)
         return employee
+
+    @staticmethod
+    def _choose_staff_position(instance, staff_position_id, validated_data):
+        """Карточкада танланган штат лавозими: лавозим номи, лотинчаси ва қаторга бириктириш validated_data га ёзилади.
+
+        Бўш иш ўрни бўлмаса — 400. Ходимнинг ўзи турган қатор текширилмайди: бу жойни у аллақачон банд қилган.
+        """
+        # Қатор қулфланади: бир вақтда сақланган икки ходим битта бўш жойга тушмасин. of=('self',) — section бўш бўлиши мумкин.
+        position = (
+            StaffPosition.objects.select_for_update(of=('self',)).select_related('section').filter(pk=staff_position_id).first()
+        )
+        if position is None:
+            raise serializers.ValidationError({'staff_position_id': 'Лавозим штат жадвалида топилмади. Саҳифани янгилаб, қайта танланг.'})
+        if (
+            position.department_id != getattr(validated_data['department'], 'pk', None)
+            or position.section_id != getattr(validated_data['section'], 'pk', None)
+        ):
+            raise serializers.ValidationError({'staff_position_id': 'Лавозим танланган цех ёки бўлим штатига тегишли эмас.'})
+        if position.section_id and is_no_staff_section_name(position.section.name):
+            raise serializers.ValidationError({'staff_position_id': 'Лавозимни штатдан танлаб бўлмайди: бу бўлим учун штат ажратилмайди.'})
+        if position.pk != current_staff_position_id(instance):
+            problem = staff_vacancy_problem(position, employee_rate(instance))
+            if problem:
+                raise serializers.ValidationError({'staff_position_id': problem})
+        same_name = normalize_position(instance.position) == normalize_position(position.name)
+        validated_data['position'] = position.name
+        # Лотинчаси — штатга қўйишдагидек (staff.assign_employee_to_position): эски лавозимники янгисига ёпишмасин.
+        if position.name_latin or not (same_name and instance.position_latin):
+            validated_data['position_latin'] = staff_position_latin(position)
+        validated_data['staff_position'] = position
 
     @staticmethod
     def _matching_staff_position(staff_position_id, validated_data):

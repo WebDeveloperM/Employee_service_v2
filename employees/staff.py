@@ -330,6 +330,39 @@ def employees_of_position(position):
     return [employee for employee in employees if employee.staff_position_id == position.pk or employee.pk in members]
 
 
+def current_staff_position_id(employee):
+    """Ходим ҳозир турган штат қаторининг id си: бириктирилган қатор, бўлмаса — лавозим номи бўйича; штатда йўқ бўлса None.
+
+    Фаол эмас ходим иш ўрнини банд қилмайди, лекин карточкасидаги лавозими қайси қаторники экани шу ерда ҳам топилади.
+    """
+    wanted = normalize_position(employee.position)
+    if not wanted or not employee.department_id or (employee.section_id and is_no_staff_section_name(employee.section.name)):
+        return None
+    # StaffPosition каби department_id/section_id бор — ходимнинг ўзи бўлинмасини билдиради.
+    group = [item for item in unit_positions(employee) if normalize_position(item.name) == wanted]
+    if not group:
+        return None
+    if is_bound_to(employee.staff_position_id, {item.pk for item in group}):
+        return employee.staff_position_id
+    for item in group[1:]:
+        if any(member.pk == employee.pk for member in employees_of_position(item)):
+            return item.pk
+    return group[0].pk
+
+
+def staff_vacancy_problem(position, rate):
+    """Ходим карточкасида шу лавозимни танлаб бўладими? Бўш жой етмаса — огоҳлантириш матни, акс ҳолда ''."""
+    vacant = vacant_places(position.staff_count, occupied_rate(employees_of_position(position)))
+    if vacant <= 0:
+        return f'«{position.name}» учун бўш иш ўрни мавжуд эмас. Олдин штат очинг.'
+    if rate > vacant:
+        return (
+            f'«{position.name}» учун бўш иш ўрни етарли эмас: бўш штат {format_rate(vacant)}, '
+            f'ходимнинг улуши эса {format_rate(rate)}. Олдин штат очинг.'
+        )
+    return ''
+
+
 def section_employees(section):
     """Все активные сотрудники отдела — список отдела без штата («Шогиртлар»), где должности не нужны."""
     return list(

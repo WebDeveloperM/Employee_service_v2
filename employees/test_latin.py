@@ -242,9 +242,10 @@ class LanguageSwitchTests(TestCase):
         self.assertIn('id="position_latin" value="Bölim boşliği"', work)
         self.assertIn('const latinEdit = true;', html)
         self.assertNotIn('data-translit-values', html)
-        # saveEmployeePage исм/лавозимни фақат саҳифада бор бўлса юборади (йўқ майдон учун .value хато берарди).
+        # saveEmployeePage исмни фақат саҳифада бор бўлса юборади (йўқ майдон учун .value хато берарди). Лавозим алоҳида:
+        # у штат жадвалидан танланади (test_employee_staff_position.py).
         save = html[html.index('async function saveEmployeePage'):html.index('async function saveSizeModal')]
-        self.assertIn("['first_name', 'last_name', 'surname', 'position', 'first_name_latin', 'last_name_latin', 'surname_latin', 'position_latin'].forEach", save)
+        self.assertIn("['first_name', 'last_name', 'surname', 'first_name_latin', 'last_name_latin', 'surname_latin'].forEach", save)
         self.assertNotIn("'tabel_number', 'gender', 'date_of_birth', 'position'", save)
 
         # Саҳифа юборадиганидек (кириллча исмсиз) сақлаш кириллчани ўзгартирмайди.

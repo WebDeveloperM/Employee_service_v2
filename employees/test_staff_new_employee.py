@@ -156,7 +156,8 @@ class CreateBindsToTheStaffRowTests(NewEmployeeFromStaffTestCase):
 
         self.assertEqual(employee.staff_position_id, position.pk)
 
-    def test_an_update_ignores_the_field(self):
+    def test_an_update_moves_the_employee_to_that_row(self):
+        """2026-12-29 гача ўзгартиришда эътиборга олинмасди; энди карточкадаги «Лавозим» рўйхати шу майдонни юборади."""
         first = self.make_position('Слесарь')
         second = self.make_position('Слесарь')
         employee = self.create(position='Слесарь', staff_position_id=first.pk)
@@ -165,5 +166,5 @@ class CreateBindsToTheStaffRowTests(NewEmployeeFromStaffTestCase):
 
         self.assertEqual(response.status_code, 200, response.content)
         employee.refresh_from_db()
-        self.assertEqual(employee.staff_position_id, first.pk)   # штатдаги ўрни «Штат» саҳифасида ўзгартирилади
+        self.assertEqual(employee.staff_position_id, second.pk)
         self.assertNotIn('staff_position_id', response.json())    # фақат ёзиш учун
