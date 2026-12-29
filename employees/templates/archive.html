@@ -1,0 +1,121 @@
+{% extends 'base.html' %}
+
+{% block title %}Архив - Ходимлар хизмати{% endblock %}
+
+{% block content %}
+<section class="space-y-4">
+    <div>
+        <h2 class="font-display text-2xl font-bold text-slate-900">Архив</h2>
+        <p class="mt-1 text-sm text-slate-500">Меҳнат шартномаси бекор қилинган ходимлар.</p>
+    </div>
+
+    <div class="panel-card rounded-[28px] p-6">
+        <div class="mb-4 flex items-center gap-3 rounded-xl border border-slate-200 px-3 py-2.5 focus-within:border-[var(--primary)]">
+            <i class="fas fa-magnifying-glass text-slate-400"></i>
+            <input id="archiveSearch" type="text" placeholder="Ф.И.Ш., табель, лавозим, цех ёки буйруқ рақами бўйича қидириш..."
+                autocomplete="off" spellcheck="false" oninput="onArchiveSearch()"
+                class="w-full border-0 bg-transparent p-0 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none">
+        </div>
+        <div class="overflow-x-auto">
+            <table class="min-w-full border-separate border-spacing-0">
+                <thead>
+                    <tr class="text-left text-sm font-bold text-slate-900">
+                        <th class="border-b border-slate-200 px-4 py-4">Ходим</th>
+                        <th class="border-b border-slate-200 px-4 py-4">Цех ва бўлим</th>
+                        <th class="border-b border-slate-200 px-4 py-4">Лавозим</th>
+                        <th class="border-b border-slate-200 px-4 py-4">Ишдан бўшатилган</th>
+                        <th class="border-b border-slate-200 px-4 py-4">Буйруқ</th>
+                    </tr>
+                </thead>
+                <tbody id="archiveTableBody"></tbody>
+            </table>
+        </div>
+        <p id="archiveMessage" class="px-6 py-12 text-center text-sm font-semibold text-slate-500">Юкланмоқда...</p>
+        <div class="mt-5 flex flex-wrap items-center justify-between gap-3">
+            <p id="archiveCount" class="text-sm font-semibold text-slate-500"></p>
+            <div id="archivePager" class="hidden items-center gap-3">
+                <button type="button" id="archivePrevious" onclick="loadArchive(archiveState.page - 1)" aria-label="Олдинги саҳифа"
+                    class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"><i class="fas fa-angle-left"></i></button>
+                <span id="archivePage" class="text-sm font-semibold text-slate-500"></span>
+                <button type="button" id="archiveNext" onclick="loadArchive(archiveState.page + 1)" aria-label="Кейинги саҳифа"
+                    class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"><i class="fas fa-angle-right"></i></button>
+            </div>
+        </div>
+    </div>
+</section>
+
+<script>
+    const ARCHIVE_PAGE_SIZE = 20;
+    const archiveState = { page: 1, request: 0, timer: null };
+
+    function archiveEscape(value) {
+        return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+    }
+
+    function onArchiveSearch() {
+        window.clearTimeout(archiveState.timer);
+        archiveState.timer = window.setTimeout(() => loadArchive(1), 300);
+    }
+
+    function archiveRow(item) {
+        const cell = 'border-b border-slate-100 px-4 py-3 text-sm text-slate-700';
+        const photo = item.photo
+            ? `<img src="${archiveEscape(item.photo)}" alt="" loading="lazy" decoding="async" class="h-10 w-10 shrink-0 rounded-lg object-cover">`
+            : '<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-400"><i class="fas fa-user"></i></span>';
+        return `
+            <tr class="hover:bg-slate-50">
+                <td class="${cell}">
+                    <a href="/archive/${encodeURIComponent(item.slug)}/" class="flex items-center gap-3">
+                        ${photo}
+                        <span>
+                            <span class="block text-sm font-bold text-slate-900 hover:underline">${archiveEscape(item.full_name)}</span>
+                            <span class="block text-xs text-slate-500">${archiveEscape(item.tabel_number)}</span>
+                        </span>
+                    </a>
+                </td>
+                <td class="${cell}">
+                    <span class="block">${archiveEscape(item.department_name) || '—'}</span>
+                    <span class="block text-xs text-slate-500">${archiveEscape(item.section_name)}</span>
+                </td>
+                <td class="${cell}">${archiveEscape(item.position) || '—'}</td>
+                <td class="${cell} whitespace-nowrap">${archiveEscape(item.dismissal_date)}</td>
+                <td class="${cell}">
+                    <span class="block" data-no-translit>№ ${archiveEscape(item.order_number)}</span>
+                    <span class="block whitespace-nowrap text-xs text-slate-500">${archiveEscape(item.order_date)}</span>
+                </td>
+            </tr>`;
+    }
+
+    async function loadArchive(page) {
+        const request = ++archiveState.request;
+        const search = document.getElementById('archiveSearch').value.trim();
+        const message = document.getElementById('archiveMessage');
+        const params = new URLSearchParams({ page: String(page), page_size: String(ARCHIVE_PAGE_SIZE), search });
+        try {
+            const payload = await apiRequest(`/template/archive/?${params}`);
+            if (request !== archiveState.request) {
+                return;   // шу орада бошқа қидирув бошланди
+            }
+            const pages = Math.max(1, Math.ceil(payload.count / ARCHIVE_PAGE_SIZE));
+            archiveState.page = page;
+            document.getElementById('archiveTableBody').innerHTML = payload.results.map(archiveRow).join('');
+            message.textContent = search ? 'Бу қидирув бўйича ҳеч ким топилмади.' : 'Архив ҳозирча бўш.';
+            message.classList.toggle('hidden', payload.count > 0);
+            document.getElementById('archiveCount').textContent = payload.count ? `Жами: ${payload.count}` : '';
+            document.getElementById('archivePage').textContent = `${page} / ${pages}`;
+            document.getElementById('archivePrevious').disabled = page <= 1;
+            document.getElementById('archiveNext').disabled = page >= pages;
+            document.getElementById('archivePager').classList.toggle('hidden', pages < 2);
+            document.getElementById('archivePager').classList.toggle('flex', pages > 1);
+        } catch (error) {
+            if (request === archiveState.request) {
+                document.getElementById('archiveTableBody').innerHTML = '';
+                message.textContent = 'Архив юкланмади. Саҳифани янгиланг.';
+                message.classList.remove('hidden');
+            }
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => loadArchive(1));
+</script>
+{% endblock %}

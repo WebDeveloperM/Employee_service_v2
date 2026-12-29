@@ -4,6 +4,7 @@
 """
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from django.utils.http import content_disposition_header
@@ -104,13 +105,14 @@ class EmployeeDocumentListTemplateView(APIView):
 class EmployeeDocumentDetailTemplateView(APIView):
     permission_classes = [IsAuthenticated, IsAdminOrHrRole]
 
-    def get_document(self, pk, document_id):
-        return get_object_or_404(
-            EmployeeDocument.objects.filter(employee_id=pk, employee__is_deleted=False), pk=document_id,
-        )
+    def get_document(self, pk, document_id, *, archived=False):
+        visible = Q(employee__is_deleted=False)
+        if archived:
+            visible |= Q(employee__archive_record__isnull=False)
+        return get_object_or_404(EmployeeDocument.objects.filter(visible, employee_id=pk), pk=document_id)
 
     def get(self, request, pk, document_id, *args, **kwargs):
-        document = self.get_document(pk, document_id)
+        document = self.get_document(pk, document_id, archived=True)   # архивда ҳужжатни очиш мумкин, ўчириш — йўқ
         try:
             content = document.file.open('rb')
         except FileNotFoundError:

@@ -12,6 +12,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.validators import UniqueValidator
 
 from .models import Department, Employee, EmployeeCategory, PositionCategory, Section, StaffPosition, UserProfile, WorkSchedule, GRADE_RE, STATUS_WORKING, ROLE_ADMIN, ROLE_CHOICES, ROLE_HR, ROLE_USER, WORK_STATUS_CHOICES
+from .archive import is_archived
 from .latin import clean_latin_value, employee_latin_full_name
 from .permissions import is_admin, is_service_api_request
 from .replacements import ReplacementError, clear_replacement, resolve_substitute, set_replacement
@@ -603,6 +604,18 @@ class StaffPositionSerializer(serializers.ModelSerializer):
         return attrs
 
 
+class UniqueTabelValidator(UniqueValidator):
+    """Рақам архивдаги ходимники бўлса, шуни айтади: у рўйхатда кўринмайди ва «аллақачон қўшилган» тушунарсиз бўларди."""
+
+    def __call__(self, value, serializer_field):
+        try:
+            super().__call__(value, serializer_field)
+        except serializers.ValidationError:
+            if Employee.objects.filter(tabel_number=value, is_deleted=True, archive_record__isnull=False).exists():
+                raise serializers.ValidationError('Бу табель рақами архивдаги ходимга тегишли.', code='unique')
+            raise
+
+
 class EmployeeSerializer(serializers.ModelSerializer):
     department = DepartmentSerializer(read_only=True)
     section = SectionSerializer(read_only=True)
@@ -610,7 +623,7 @@ class EmployeeSerializer(serializers.ModelSerializer):
     employee_category = EmployeeCategorySerializer(read_only=True)
     tabel_number = serializers.CharField(
         validators=[
-            UniqueValidator(
+            UniqueTabelValidator(
                 queryset=Employee.objects.all(),
                 message='Бундай табель рақамли ходим аллақачон қўшилган.',
             )
@@ -797,6 +810,10 @@ class EmployeeSerializer(serializers.ModelSerializer):
         return f'{int(digits)}{star}'   # «04» → «4», «04*» → «4*»
 
     def validate(self, attrs):
+        # TB ходимларни қайта синхронлаганда is_deleted=false юборади (upsert): архивдаги ходим ўзи «тирилиб» қолмасин
+        # ва унинг архивдаги маълумотлари ўзгармасин.
+        if self.instance is not None and is_archived(self.instance):
+            raise serializers.ValidationError({'detail': 'Ходимнинг меҳнат шартномаси бекор қилинган: архивдаги маълумотни ўзгартириб бўлмайди.'})
         # «Фаол эмас» ходимда таътил/сафар ҳолати бўлмайди: у ишдан чиққан.
         is_active = attrs.get('is_active', self.instance.is_active if self.instance is not None else True)
         if not is_active:

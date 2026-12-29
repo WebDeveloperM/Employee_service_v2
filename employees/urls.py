@@ -14,6 +14,7 @@ from .views import (
     SectionListApiView,
     UserLoginFaceVerifyApiView,
 )
+from .archive_views import EmployeeArchiveListTemplateView, EmployeeDismissTemplateView
 from .document_views import EmployeeDocumentDetailTemplateView, EmployeeDocumentListTemplateView
 from .template_views import (
     DepartmentListCreateTemplateView,
@@ -51,6 +52,8 @@ from .staff_views import (
     StaffTreeTemplateView,
 )
 from .web_views import (
+    ArchiveWebView,
+    ArchivedEmployeeWebView,
     DashboardView,
     DepartmentsWebView,
     EmployeeCreateWebView,
@@ -81,6 +84,8 @@ urlpatterns = [
     path('employees/<slug:slug>/', EmployeeDetailWebView.as_view(), name='employee-detail-web'),
     path('employees/<slug:slug>/edit/', EmployeeEditWebView.as_view(), name='employee-edit-web'),
     path('employees/<slug:slug>/delete/', EmployeeDeleteWebView.as_view(), name='employee-delete-web'),
+    path('archive/', ArchiveWebView.as_view(), name='archive-web'),
+    path('archive/<slug:slug>/', ArchivedEmployeeWebView.as_view(), name='archive-employee-web'),
     path('profile/edit/', ProfileEditWebView.as_view(), name='profile-edit-web'),
     path('settings/users/', UsersWebView.as_view(), name='users-web'),
     path('settings/access/', UserAccessWebView.as_view(), name='user-access-web'),
@@ -127,6 +132,8 @@ urlpatterns = [
     path('api/template/employees/<int:pk>/certificate/', EmployeeCertificateIssueTemplateView.as_view()),
     path('api/template/employees/<int:pk>/documents/', EmployeeDocumentListTemplateView.as_view()),
     path('api/template/employees/<int:pk>/documents/<int:document_id>/', EmployeeDocumentDetailTemplateView.as_view()),
+    path('api/template/employees/<int:pk>/dismiss/', EmployeeDismissTemplateView.as_view()),
+    path('api/template/archive/', EmployeeArchiveListTemplateView.as_view()),
     path('api/template/employees/<int:pk>/replacement-candidates/', EmployeeReplacementCandidatesTemplateView.as_view()),
     path('api/template/employees/stats/', EmployeeStatsTemplateView.as_view()),
     path('api/template/users/', UserListCreateTemplateView.as_view()),

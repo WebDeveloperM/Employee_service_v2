@@ -329,6 +329,34 @@ class Employee(models.Model):
         super().save(*args, **kwargs)
 
 
+class EmployeeArchive(models.Model):
+    """Меҳнат шартномаси бекор қилинган ходим («Архив» саҳифаси, employees/archive.py).
+
+    Ходимнинг барча маълумотлари (фото, ҳужжатлар, ўлчамлар, ҳисоб) Employee да қолади, фақат is_deleted=True бўлади —
+    шунинг учун у рўйхат, штат, статистика ва бошқа тизимлар API сида кўринмайди. Цех ва бўлим номи шу ерга кўчирилади:
+    кейин улар ўчирилса ёки номи ўзгарса ҳам, архивда ходим ишдан бўшаган пайтдагиси туради.
+    """
+
+    employee = models.OneToOneField(Employee, on_delete=models.CASCADE, related_name='archive_record', verbose_name='Ходим')
+    dismissal_date = models.DateField(verbose_name='Ишдан бўшатилган сана')
+    order_number = models.CharField(max_length=50, verbose_name='Буйруқ рақами')
+    order_date = models.DateField(verbose_name='Буйруқ санаси')
+    department_name = models.CharField(max_length=255, blank=True, default='', verbose_name='Цех')
+    department_name_latin = models.CharField(max_length=255, blank=True, default='', verbose_name='Цех (лотин)')
+    section_name = models.CharField(max_length=255, blank=True, default='', verbose_name='Бўлим')
+    section_name_latin = models.CharField(max_length=255, blank=True, default='', verbose_name='Бўлим (лотин)')
+    archived_by_username = models.CharField(max_length=150, blank=True, default='', verbose_name='Ким расмийлаштирган')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Архивга ўтказилган')
+
+    class Meta:
+        ordering = ['-dismissal_date', '-id']
+        verbose_name = 'Архивдаги ходим'
+        verbose_name_plural = 'Архивдаги ходимлар'
+
+    def __str__(self):
+        return f'{self.employee} — {self.dismissal_date:%d.%m.%Y}'
+
+
 class BnpzIdClient(models.Model):
     client_id = models.CharField(max_length=100, unique=True, verbose_name='Мижоз ID си')
     name = models.CharField(max_length=200, verbose_name='Номи')

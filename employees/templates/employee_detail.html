@@ -17,13 +17,20 @@
                 </h2>
                 <p class="mt-2 text-sm text-slate-500">{{ employee }}</p>
             </div>
-            <div class="flex flex-wrap gap-3">
-                <a href="/employees/"
+            <div class="flex flex-wrap gap-3 {% if page_mode == 'edit' %}xl:flex-col xl:items-end{% endif %}">
+                <a href="{% if archive_record %}/archive/{% else %}/employees/{% endif %}"
                     class="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700">
                     <i class="fas fa-arrow-left"></i>
-                    Рўйхатга
+                    {% if archive_record %}Архивга{% else %}Рўйхатга{% endif %}
                 </a>
-                {% if page_mode == 'view' and request.user.profile.role != 'user' %}
+                {% if page_mode == 'edit' %}
+                <button type="button" id="openDismissModalButton" onclick="openDismissModal()"
+                    class="inline-flex items-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-5 py-3 text-sm font-bold text-red-600">
+                    <i class="fas fa-user-slash"></i>
+                    Меҳнат шартномасини бекор қилиш
+                </button>
+                {% endif %}
+                {% if page_mode == 'view' and request.user.profile.role != 'user' and not archive_record %}
                 <a href="/employees/{{ employee.slug }}/edit/"
                     class="inline-flex items-center gap-2 rounded-2xl bg-[var(--info)] px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-500/20">
                     <i class="fas fa-pen"></i>
@@ -38,6 +45,31 @@
             </div>
         </div>
     </div>
+
+    {% if archive_record %}
+    <div class="panel-card rounded-[28px] border border-red-100 p-6">
+        <h3 class="font-display text-xl font-bold text-slate-900"><i class="fas fa-box-archive mr-2 text-red-500"></i>Меҳнат шартномаси бекор қилинган</h3>
+        <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div class="rounded-2xl bg-slate-50 p-4">
+                <p class="text-xs font-bold uppercase tracking-[0.18em] text-slate-400">Ишдан бўшатилган сана</p>
+                <p class="mt-2 text-sm font-bold text-slate-900">{{ archive_record.dismissal_date|date:'d/m/Y' }}</p>
+            </div>
+            <div class="rounded-2xl bg-slate-50 p-4">
+                <p class="text-xs font-bold uppercase tracking-[0.18em] text-slate-400">Буйруқ рақами</p>
+                <p class="mt-2 text-sm font-bold text-slate-900" data-no-translit>{{ archive_record.order_number }}</p>
+            </div>
+            <div class="rounded-2xl bg-slate-50 p-4">
+                <p class="text-xs font-bold uppercase tracking-[0.18em] text-slate-400">Буйруқ санаси</p>
+                <p class="mt-2 text-sm font-bold text-slate-900">{{ archive_record.order_date|date:'d/m/Y' }}</p>
+            </div>
+            <div class="rounded-2xl bg-slate-50 p-4">
+                <p class="text-xs font-bold uppercase tracking-[0.18em] text-slate-400">Охирги иш жойи</p>
+                <p class="mt-2 text-sm font-bold text-slate-900">{{ archive_record.department_name|default:'—' }}</p>
+                {% if archive_record.section_name %}<p class="mt-1 text-sm text-slate-500">{{ archive_record.section_name }}</p>{% endif %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
 
     {# Кўриш режимида майдонлар ўчирилган ва серверга юборилмайди: лотин тилида уларнинг қиймати ҳам ўгирилади (latin.js). #}
     <form id="employeePageForm" onsubmit="saveEmployeePage(event)" class="space-y-6" {% if page_mode == 'view' %}data-translit-values{% endif %}>
@@ -191,11 +223,21 @@
                         </select>
                     </div>
                     <div>
-                        <label class="mb-2 block text-sm font-bold text-slate-700">Цех раҳбари</label>
+                        <div class="mb-2 flex h-8 items-center"><label class="block text-sm font-bold text-slate-700">Цех раҳбари</label></div>
                         <input type="text" id="boss_full_name" value="{{ employee.department.boss_full_name|default_if_none:'' }}" class="table-filter" {% if page_mode == 'view' or can_edit_sizes_only %}disabled{% endif %}>
                     </div>
                     <div>
-                        <label class="mb-2 block text-sm font-bold text-slate-700">Лавозим</label>
+                        <div class="mb-2 flex h-8 items-center justify-between gap-3">
+                            <label class="block text-sm font-bold text-slate-700">Лавозим</label>
+                            {% if page_mode == 'edit' and not can_edit_sizes_only %}
+                            {# Танланган цех/бўлимнинг штат жадвали янги ойнада очилади (манзилини showStaffPositionWarning қўяди): киритилган маълумот йўқолмайди. #}
+                            <a id="openStaffPageButton" href="/staff/" target="_blank" onclick="staffPositionState.staffOpened = true"
+                                class="inline-flex h-8 w-8 items-center justify-center rounded-full border border-blue-200 bg-blue-50 text-[var(--info)] transition hover:border-blue-300 hover:bg-blue-100"
+                                title="Штат жадвалини очиш" aria-label="Штат жадвалини очиш">
+                                <i class="fas fa-plus"></i>
+                            </a>
+                            {% endif %}
+                        </div>
                         {% if page_mode == 'edit' and not can_edit_sizes_only %}
                         {# Лавозим шу цех/бўлимнинг штат жадвалидан танланади. Пастдаги матнли майдон — фақат штат ажратилмайдиган бўлимларда. #}
                         <select id="staff_position_id" class="table-filter" onchange="onStaffPositionChange()">
@@ -203,7 +245,7 @@
                         </select>
                         <div id="staffPositionWarning" role="alert" class="mt-3 hidden rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700">
                             <p id="staffPositionWarningText"></p>
-                            <a id="staffPositionWarningLink" href="/staff/" target="_blank" class="mt-1 inline-block text-xs font-bold text-[var(--info)] hover:underline">Штат саҳифасини очиш</a>
+                            <a id="staffPositionWarningLink" href="/staff/" target="_blank" onclick="staffPositionState.staffOpened = true" class="mt-1 inline-block text-xs font-bold text-[var(--info)] hover:underline">Штат саҳифасини очиш</a>
                         </div>
                         {% endif %}
                         {% if latin_edit %}
@@ -412,7 +454,7 @@
                 class="rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-700">Бекор қилиш</a>
             <button type="submit" id="saveButton"
                 class="rounded-2xl bg-[var(--info)] px-5 py-3 text-sm font-bold text-white">Сақлаш</button>
-            {% elif request.user.profile.role != 'user' %}
+            {% elif request.user.profile.role != 'user' and not archive_record %}
             <a href="/employees/{{ employee.slug }}/edit/"
                 class="rounded-2xl bg-[var(--info)] px-5 py-3 text-sm font-bold text-white">Таҳрирлаш</a>
             {% endif %}
@@ -505,6 +547,44 @@
     {% endif %}
 
     {% if page_mode == 'edit' and not can_edit_sizes_only %}
+    <div id="dismissModal" style="margin-top: 0" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 px-4"
+        onclick="if (event.target === this) closeDismissModal()">
+        <div class="w-full max-w-lg rounded-[28px] bg-white p-6 shadow-2xl">
+            <div class="flex items-start justify-between gap-4">
+                <div>
+                    <h3 class="font-display text-2xl font-bold text-slate-900">Меҳнат шартномасини бекор қилиш</h3>
+                    <p class="mt-1 text-sm font-bold text-slate-700">{{ employee }} · {{ employee.tabel_number }}</p>
+                </div>
+                <button type="button" onclick="closeDismissModal()" class="rounded-xl border border-slate-200 px-3 py-2 text-slate-500 hover:bg-slate-50" aria-label="Ёпиш">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <form class="mt-5 space-y-4" onsubmit="submitDismissal(event)">
+                <div>
+                    <label class="mb-2 block text-sm font-bold text-slate-700" for="dismissalDate">Ишдан бўшатилган сана</label>
+                    <input type="text" id="dismissalDate" required class="table-filter" placeholder="кк/оо/йййй" inputmode="numeric" autocomplete="off">
+                </div>
+                <div>
+                    <label class="mb-2 block text-sm font-bold text-slate-700" for="dismissalOrderNumber">Буйруқ рақами</label>
+                    <input type="text" id="dismissalOrderNumber" required maxlength="50" class="table-filter" placeholder="№" autocomplete="off">
+                </div>
+                <div>
+                    <label class="mb-2 block text-sm font-bold text-slate-700" for="dismissalOrderDate">Буйруқ санаси</label>
+                    <input type="text" id="dismissalOrderDate" required class="table-filter" placeholder="кк/оо/йййй" inputmode="numeric" autocomplete="off">
+                </div>
+                <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700">
+                    Тасдиқлангандан кейин ходим рўйхатдан чиқади, штатдаги ўрни бўшайди ва у тизимга кира олмайди.
+                    Барча маълумотлари «Архив»да сақланади. Саҳифадаги сақланмаган ўзгаришлар архивга тушмайди.
+                </div>
+                <div class="flex justify-end gap-3">
+                    <button type="button" onclick="closeDismissModal()" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50">Ёпиш</button>
+                    <button type="submit" id="dismissSubmitButton" class="rounded-xl bg-red-500 px-4 py-2 text-sm font-bold text-white">Тасдиқлаш</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <div id="replacementModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 px-4"
         onclick="if (event.target === this) closeReplacementModal()">
         <div class="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-[28px] bg-white p-6 shadow-2xl">
@@ -623,6 +703,9 @@
         IMask(document.getElementById('date_of_employment'), { mask: '00/00/0000' });
 
         if (pageMode === 'edit') {
+            ['dismissalDate', 'dismissalOrderDate'].forEach(id => {
+                dismissalMasks[id] = IMask(document.getElementById(id), { mask: '00/00/0000' });
+            });
             const baseImageField = document.getElementById('base_image');
             if (baseImageField) {
                 baseImageField.addEventListener('change', handleEmployeePhotoSelection);
@@ -708,6 +791,7 @@
         unit: null,
         loading: false,
         failed: false,
+        staffOpened: false,   // штат саҳифаси очилган: бу ойнага қайтилганда рўйхат янгиланади
         request: 0,
     };
 
@@ -748,15 +832,19 @@
     function showStaffPositionWarning(text) {
         const unit = staffPositionState.unit;
         document.getElementById('staffPositionWarningText').textContent = text;
-        document.getElementById('staffPositionWarningLink').href = unit?.sectionId
+        const staffUrl = unit?.sectionId
             ? `/staff/#section-${unit.sectionId}`
             : (unit?.departmentId ? `/staff/#department-${unit.departmentId}` : '/staff/');
+        ['staffPositionWarningLink', 'openStaffPageButton'].forEach(id => {
+            document.getElementById(id).href = staffUrl;
+        });
         document.getElementById('staffPositionWarning').classList.toggle('hidden', !text);
     }
 
     // Штат ажратилмайдиган бўлимда («Шогиртлар», «Св.шт.») рўйхат ўрнига матнли майдон кўринади.
     function toggleStaffPositionField(noStaff) {
         document.getElementById('staff_position_id').classList.toggle('hidden', noStaff);
+        document.getElementById('openStaffPageButton').classList.toggle('hidden', noStaff);
         document.getElementById(latinEdit ? 'position_latin' : 'position').classList.toggle('hidden', !noStaff);
     }
 
@@ -872,9 +960,10 @@
         showStaffPositionWarning(problem);
     }
 
-    // Огоҳлантиришдан кейин бошқа ойнада штат очиб қайтилса, рўйхат ўзи янгиланади (киритилган маълумот йўқолмайди).
+    // Штат саҳифасидан қайтилганда (ёки огоҳлантириш турганда) рўйхат ўзи янгиланади, киритилган маълумот йўқолмайди.
     function onStaffPositionFocus() {
-        if (!staffPositionState.loading && !document.getElementById('staffPositionWarning').classList.contains('hidden')) {
+        const warned = !document.getElementById('staffPositionWarning').classList.contains('hidden');
+        if (!staffPositionState.loading && (staffPositionState.staffOpened || warned)) {
             loadStaffPositions();
         }
     }
@@ -1118,6 +1207,49 @@
         }
     }
 
+    // ---- Меҳнат шартномасини бекор қилиш: ходим архивга ўтади (employees/archive.py) ----
+    const dismissalMasks = {};
+
+    function openDismissModal() {
+        const now = new Date();
+        const today = [now.getDate(), now.getMonth() + 1].map(part => String(part).padStart(2, '0')).concat(now.getFullYear()).join('/');
+        Object.values(dismissalMasks).forEach(mask => {
+            mask.value = mask.value || today;   // ёпиб қайта очилса, киритилган сана қолади
+        });
+        const modal = document.getElementById('dismissModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        document.getElementById('dismissalOrderNumber').focus();
+    }
+
+    function closeDismissModal() {
+        const modal = document.getElementById('dismissModal');
+        modal?.classList.add('hidden');
+        modal?.classList.remove('flex');
+    }
+
+    async function submitDismissal(event) {
+        event.preventDefault();
+        const button = document.getElementById('dismissSubmitButton');
+        setLoading(button, true, 'Бажарилмоқда...');
+        try {
+            const payload = await apiRequest(`/template/employees/${employeeId}/dismiss/`, {
+                method: 'POST',
+                body: JSON.stringify({
+                    dismissal_date: document.getElementById('dismissalDate').value,
+                    order_number: document.getElementById('dismissalOrderNumber').value.trim(),
+                    order_date: document.getElementById('dismissalOrderDate').value,
+                }),
+            });
+            showToast(payload.message);
+            window.setTimeout(() => {
+                window.location.href = `/archive/${payload.data.slug}/`;
+            }, 600);
+        } catch (error) {
+            setLoading(button, false);   // хато матнини apiRequest кўрсатди
+        }
+    }
+
     // ---- Ўринбосар ----
     // «Ҳолати» «Фаол»дан бошқа қийматга ўзгартирилса (таътил, сафар, касаллик, бола парвариши, св.шт., фаол эмас),
     // ходим ўрнига ишлайдиган ходимни шу цехдан танлаш ойнаси очилади. Танлов «Сақлаш» босилгандагина ёзилади.
@@ -1299,6 +1431,7 @@
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape') {
             closeReplacementModal();
+            closeDismissModal();
         }
     });
 

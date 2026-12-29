@@ -161,6 +161,7 @@ class EditPageTests(StaffPositionChoiceTestCase):
         for lang in ('cyrl', 'latn'):
             html = self.page(f'/employees/{self.employee.slug}/edit/', lang)
             self.assertIn('<select id="staff_position_id"', html)
+            self.assertRegex(html, r'<a id="openStaffPageButton" href="/staff/" target="_blank"')   # «+»: штат жадвали янги ойнада
             payload = json.loads(re.search(r'<script id="employeePosition" type="application/json">(.*?)</script>', html, re.S).group(1))
             self.assertEqual(payload, {
                 'staff_position_id': self.turner.pk, 'position': 'Токарь', 'department_id': self.department.pk,
@@ -171,5 +172,6 @@ class EditPageTests(StaffPositionChoiceTestCase):
         html = self.page(f'/employees/{self.employee.slug}/')
 
         self.assertNotIn('<select id="staff_position_id"', html)
+        self.assertNotIn('<a id="openStaffPageButton"', html)
         self.assertNotIn('id="employeePosition"', html)
         self.assertRegex(html, r'id="position" value="Токарь"[^>]*disabled')

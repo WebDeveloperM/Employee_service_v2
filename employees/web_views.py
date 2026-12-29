@@ -18,10 +18,10 @@ from .bnpzid import build_bnpzid_redirect, get_bnpzid_authorize_request
 from .dashboard_stats import build_dashboard_charts
 from .document_views import employee_documents_payload
 from .import_template import IMPORT_COLUMNS
-from .latin import LANG_LATIN, employee_overrides, request_lang
+from .latin import LANG_LATIN, add_override, employee_overrides, request_lang
 from .latin_import import AUTOMATIC_HEADERS as LATIN_AUTOMATIC_HEADERS, LATIN_FIELDS, TABEL_HEADER as LATIN_TABEL_HEADER
 from .template_views import EmployeeImportExcelTemplateView
-from .models import Department, EMPLOYEE_STATUS_CHOICES, Employee, EmployeeCategory, PositionCategory, Section, ROLE_ADMIN, ROLE_CHOICES, ROLE_HR, StaffPosition, UserProfile, WorkSchedule
+from .models import Department, EMPLOYEE_STATUS_CHOICES, Employee, EmployeeArchive, EmployeeCategory, PositionCategory, Section, ROLE_ADMIN, ROLE_CHOICES, ROLE_HR, StaffPosition, UserProfile, WorkSchedule
 from .ordering import order_sections_by_code
 from .permissions import is_admin_or_hr
 from .security import (
@@ -514,6 +514,48 @@ class EmployeeDetailWebView(AuthenticatedTemplateView):
             'position_categories': PositionCategory.objects.all(),
             'employee_categories': EmployeeCategory.objects.all(),
             'can_edit_sizes_only': can_edit_sizes_only,
+            'departments': Department.objects.order_by('sort_order', 'name'),
+            'sections': get_section_choices(),
+        })
+
+
+class ArchiveWebView(AuthenticatedTemplateView):
+    """«Архив»: меҳнат шартномаси бекор қилинган ходимлар рўйхати (фақат администратор ва HR)."""
+
+    def get(self, request, *args, **kwargs):
+        denied = redirect_unless_admin_or_hr(request)
+        return denied if denied is not None else render(request, 'archive.html')
+
+
+class ArchivedEmployeeWebView(AuthenticatedTemplateView):
+    """Архивдаги ходимнинг тўлиқ карточкаси: ўша кўриш саҳифаси, лекин таҳрирлаш ва ўчиришсиз."""
+
+    def get(self, request, slug, *args, **kwargs):
+        denied = redirect_unless_admin_or_hr(request)
+        if denied is not None:
+            return denied
+        record = get_object_or_404(
+            EmployeeArchive.objects.select_related(
+                'employee__department', 'employee__section__department', 'employee__position_category',
+                'employee__employee_category', 'employee__work_schedule', 'employee__user',
+            ),
+            employee__slug=slug, employee__is_deleted=True,
+        )
+        overrides = latin_page_overrides(request, record.employee)
+        if request_lang(request) == LANG_LATIN:
+            add_override(overrides, record.department_name, record.department_name_latin)
+            add_override(overrides, record.section_name, record.section_name_latin)
+        return render(request, 'employee_detail.html', {
+            'employee': record.employee,
+            'archive_record': record,
+            'latin_page_overrides': overrides,
+            'page_mode': 'view',
+            'employee_documents': employee_documents_payload(record.employee),
+            'status_choices': EMPLOYEE_STATUS_CHOICES,
+            'work_schedules': WorkSchedule.objects.all(),
+            'position_categories': PositionCategory.objects.all(),
+            'employee_categories': EmployeeCategory.objects.all(),
+            'can_edit_sizes_only': False,
             'departments': Department.objects.order_by('sort_order', 'name'),
             'sections': get_section_choices(),
         })

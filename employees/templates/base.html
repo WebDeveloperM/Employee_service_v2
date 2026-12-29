@@ -231,6 +231,10 @@
                     <i class="fas fa-users w-4"></i>
                     <span>Ходимлар рўйхати</span>
                 </a>
+                <a href="/archive/" class="sidebar-link {% if '/archive/' in request.path %}active{% endif %}">
+                    <i class="fas fa-box-archive w-4"></i>
+                    <span>Архив</span>
+                </a>
                 {% endif %}
 
                 {% if request.user.profile.role != 'user' %}
@@ -399,6 +403,7 @@
             first_name: 'Исм', last_name: 'Фамилия', surname: 'Отасининг исми', tabel_number: 'Табель рақами',
             gender: 'Жинси', date_of_birth: 'Туғилган сана', date_of_employment: 'Ишга қабул қилинган сана',
             date_of_change_position: 'Лавозим ўзгарган сана', phone_number_1: 'Телефон 1', phone_number_2: 'Телефон 2',
+            dismissal_date: 'Ишдан бўшатилган сана', order_number: 'Буйруқ рақами', order_date: 'Буйруқ санаси',
             position: 'Лавозим', staff_position_id: 'Лавозим', grade: 'Даража (разряд)', work_schedule_id: 'Иш тартиби', position_category_id: 'Лавозим тоифаси', employee_category_id: 'Ходимлар тоифаси', department_id: 'Цех', section_id: 'Бўлим',
             department_name: 'Цех', section_name: 'Бўлим', boss_full_name: 'Цех раҳбари', login: 'Логин',
             password: 'Парол', password_confirm: 'Парол (такрор)', base_image: 'Фотосурат',
