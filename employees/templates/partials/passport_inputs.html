@@ -1,0 +1,25 @@
+{% comment %}
+Паспорт серияси ва рақами: ходимни кўриш, таҳрирлаш ва қўшиш саҳифаларида умумий. Фақат администратор ва HR кўради
+(паспорт PDF файли каби: employee_documents), API жавобларида йўқ. readonly=True — кўриш саҳифаси. Саҳифага vendor/imask керак.
+{% endcomment %}
+<div>
+    <label class="mb-2 block text-sm font-bold text-slate-700" for="passport_series">Паспорт серияси</label>
+    <input type="text" id="passport_series" value="{{ employee.passport_series|default_if_none:'' }}" class="table-filter" placeholder="AAA" autocomplete="off" autocapitalize="characters" {% if readonly %}disabled{% endif %}>
+</div>
+<div>
+    <label class="mb-2 block text-sm font-bold text-slate-700" for="passport_number">Паспорт рақами</label>
+    <input type="text" id="passport_number" value="{{ employee.passport_number|default_if_none:'' }}" class="table-filter" placeholder="1234567" inputmode="numeric" autocomplete="off" {% if readonly %}disabled{% endif %}>
+</div>
+{% if not readonly %}
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        // Кирилл клавиатурасида ёзилган «АВ» лотинча «AB» бўлади (serializers.PASSPORT_LOOKALIKES билан бир хил).
+        const lookalikes = { 'А': 'A', 'В': 'B', 'Е': 'E', 'К': 'K', 'М': 'M', 'Н': 'H', 'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T', 'У': 'Y', 'Х': 'X' };
+        IMask(document.getElementById('passport_series'), {
+            mask: /^[A-Z]{0,3}$/,
+            prepareChar: char => lookalikes[char.toUpperCase()] || char.toUpperCase(),
+        });
+        IMask(document.getElementById('passport_number'), { mask: '0000000' });
+    });
+</script>
+{% endif %}

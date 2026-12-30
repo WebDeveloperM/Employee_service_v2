@@ -1,4 +1,5 @@
 import os
+import re
 from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
@@ -616,6 +617,12 @@ class UniqueTabelValidator(UniqueValidator):
             raise
 
 
+PASSPORT_SERIES_RE = re.compile(r'[A-Z]{2,3}')
+PASSPORT_NUMBER_RE = re.compile(r'[0-9]{7}')
+# Кирилл клавиатурасида ёзилган, кўриниши бир хил ҳарфлар: «АВ» → «AB».
+PASSPORT_LOOKALIKES = str.maketrans('АВЕКМНОРСТУХ', 'ABEKMHOPCTYX')
+
+
 class EmployeeSerializer(serializers.ModelSerializer):
     department = DepartmentSerializer(read_only=True)
     section = SectionSerializer(read_only=True)
@@ -635,6 +642,10 @@ class EmployeeSerializer(serializers.ModelSerializer):
         input_formats=EMPLOYEE_DATE_INPUT_FORMATS,
         format=EMPLOYEE_DATE_OUTPUT_FORMAT,
     )
+    # Паспорт фақат ёзилади: бу serializer жавобини TB ва оддий ходим ҳам олади. Қийматни саҳифа шаблони кўрсатади
+    # (partials/passport_inputs.html, администратор ва HR). Узунлигини validate_* текширади.
+    passport_series = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    passport_number = serializers.CharField(write_only=True, required=False, allow_blank=True)
     surname = serializers.CharField(required=False, allow_blank=True)
     gender = serializers.ChoiceField(
         choices=Employee._meta.get_field('gender').choices,
@@ -744,6 +755,8 @@ class EmployeeSerializer(serializers.ModelSerializer):
             'tabel_number',
             'gender',
             'date_of_birth',
+            'passport_series',
+            'passport_number',
             'special_clothing_size',
             'clothe_size',
             'shoe_size',
@@ -793,6 +806,30 @@ class EmployeeSerializer(serializers.ModelSerializer):
     def validate_work_status(self, value):
         return value or None   # бўш қатор ва null — «ишда» (NULL сақланади)
 
+    def validate_passport_series(self, value):
+        value = ''.join(value.split()).upper().translate(PASSPORT_LOOKALIKES)
+        if value and not PASSPORT_SERIES_RE.fullmatch(value):
+            raise serializers.ValidationError('2 ёки 3 та лотин ҳарфи бўлиши керак (масалан, AA).')
+        return value
+
+    def validate_passport_number(self, value):
+        value = ''.join(value.split())
+        if value and not PASSPORT_NUMBER_RE.fullmatch(value):
+            raise serializers.ValidationError('7 та рақам бўлиши керак (масалан, 1234567).')
+        return value
+
+    def _check_passport_is_complete(self, attrs):
+        """Серия ва рақам бирга киритилади (ёки иккаласи ҳам бўш)."""
+        if 'passport_series' not in attrs and 'passport_number' not in attrs:
+            return
+        series, number = (
+            attrs.get(name, getattr(self.instance, name, '')) for name in ('passport_series', 'passport_number')
+        )
+        if series and not number:
+            raise serializers.ValidationError({'passport_number': 'Паспорт рақамини ҳам киритинг.'})
+        if number and not series:
+            raise serializers.ValidationError({'passport_series': 'Паспорт сериясини ҳам киритинг.'})
+
     def validate_first_name_latin(self, value):
         return latin_value(value)
 
@@ -820,6 +857,7 @@ class EmployeeSerializer(serializers.ModelSerializer):
         # ва унинг архивдаги маълумотлари ўзгармасин.
         if self.instance is not None and is_archived(self.instance):
             raise serializers.ValidationError({'detail': 'Ходимнинг меҳнат шартномаси бекор қилинган: архивдаги маълумотни ўзгартириб бўлмайди.'})
+        self._check_passport_is_complete(attrs)
         # «Фаол эмас» ходимда таътил/сафар ҳолати бўлмайди: у ишдан чиққан.
         is_active = attrs.get('is_active', self.instance.is_active if self.instance is not None else True)
         if not is_active:

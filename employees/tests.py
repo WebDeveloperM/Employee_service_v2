@@ -1847,8 +1847,8 @@ class EmployeeWebRoutingTests(TestCase):
         self.assertContains(response, 'id="inlineSectionModal"')
         self.assertContains(response, 'async function saveInlineDepartment(event)')
         self.assertContains(response, 'async function saveInlineSection(event)')
-        self.assertNotContains(response, 'id="passport_series"')
-        self.assertNotContains(response, 'id="passport_number"')
+        self.assertContains(response, 'id="passport_series"')
+        self.assertContains(response, 'id="passport_number"')
         self.assertNotContains(response, 'id="jshshir"')
 
     def test_employee_edit_template_supports_inline_department_and_section_modals(self):
@@ -1876,11 +1876,11 @@ class EmployeeWebRoutingTests(TestCase):
         self.assertContains(response, 'id="inlineSectionModal"')
         self.assertContains(response, 'function syncInlineDepartmentSelect(selectedDepartmentId = \'\')')
         self.assertContains(response, 'async function saveInlineSection(event)')
-        self.assertNotContains(response, 'id="passport_series"')
-        self.assertNotContains(response, 'id="passport_number"')
+        self.assertContains(response, 'id="passport_series"')
+        self.assertContains(response, 'id="passport_number"')
         self.assertNotContains(response, 'id="jshshir"')
 
-    def test_employee_serializer_does_not_expose_removed_document_fields(self):
+    def test_employee_serializer_does_not_expose_passport_fields(self):
         employee = Employee.objects.create(
             first_name='No',
             last_name='Documents',

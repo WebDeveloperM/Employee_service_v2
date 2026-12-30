@@ -153,6 +153,8 @@
                         <label class="mb-2 block text-sm font-bold text-slate-700">Табель рақами</label>
                         <input type="text" id="tabel_number" value="{{ employee.tabel_number|default_if_none:'' }}" required class="table-filter" {% if page_mode == 'view' or can_edit_sizes_only %}disabled{% endif %}>
                     </div>
+                    {% if employee_documents and page_mode == 'edit' %}{% include 'partials/passport_inputs.html' %}
+                    {% elif employee_documents %}{% include 'partials/passport_inputs.html' with readonly=True %}{% endif %}
                     <div>
                         <label class="mb-2 block text-sm font-bold text-slate-700">Жинси</label>
                         <select id="gender" class="table-filter" {% if page_mode == 'view' or can_edit_sizes_only %}disabled{% endif %}>
@@ -1540,7 +1542,7 @@
         setLoading(saveButton, true, 'Сақланмоқда...');
 
         const formData = new FormData();
-        ['tabel_number', 'gender', 'date_of_birth', 'grade', 'boss_full_name', 'special_clothing_size', 'shoe_size', 'jacket_size', 'tshirt_size', 'date_of_employment', 'work_schedule_id', 'position_category_id', 'employee_category_id', 'phone_number_1', 'phone_number_2', 'login'].forEach(id => {
+        ['tabel_number', 'passport_series', 'passport_number', 'gender', 'date_of_birth', 'grade', 'boss_full_name', 'special_clothing_size', 'shoe_size', 'jacket_size', 'tshirt_size', 'date_of_employment', 'work_schedule_id', 'position_category_id', 'employee_category_id', 'phone_number_1', 'phone_number_2', 'login'].forEach(id => {
             formData.append(id, document.getElementById(id).value);
         });
         // Исм: саҳифада фақат сайт тилидаги алифбодагиси бор (кирилл тилида кириллчаси, лотин тилида лотинчаси).

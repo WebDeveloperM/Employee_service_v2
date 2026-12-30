@@ -243,6 +243,9 @@ class Employee(models.Model):
     shoe_size = models.CharField(max_length=255, blank=True, default='', verbose_name='Оёқ кийим')
     jacket_size = models.CharField(max_length=255, blank=True, default='', verbose_name='Куртка')
     tshirt_size = models.CharField(max_length=255, blank=True, default='', verbose_name='Футболка')
+    # Шахсий маълумот: фақат администратор ва HR саҳифаларида; API жавобларида берилмайди (EmployeeSerializer: write_only).
+    passport_series = models.CharField(max_length=3, blank=True, default='', verbose_name='Паспорт серияси')
+    passport_number = models.CharField(max_length=7, blank=True, default='', verbose_name='Паспорт рақами')
     phone_number_1 = models.CharField(max_length=20, blank=True, default='', verbose_name='Телефон 1')
     phone_number_2 = models.CharField(max_length=20, blank=True, default='', verbose_name='Телефон 2')
     login = models.CharField(max_length=150, blank=True, default='', verbose_name='Логин')
