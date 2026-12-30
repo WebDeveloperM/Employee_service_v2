@@ -11,6 +11,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from . import audit
 from .latin import employee_latin_full_name
 from .models import Department, Employee, Section, StaffPosition
 from .permissions import IsAdminOrHrRole
@@ -173,6 +174,7 @@ class StaffExportTemplateView(APIView):
     permission_classes = STAFF_PERMISSIONS
 
     def get(self, request, *args, **kwargs):
+        audit.record('export', 'list', object_name='Штат бирлиги ва лавозим', request=request)
         response = HttpResponse(
             build_staff_workbook(staff_export_groups()),
             content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

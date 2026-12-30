@@ -95,7 +95,11 @@ class EmployeeCertificateAdmin(admin.ModelAdmin):
 
     def revoke_selected(self, request, queryset):
         from django.utils import timezone
-        updated = queryset.filter(revoked=False).update(revoked=True, revoked_at=timezone.now())
+        updated = 0
+        for certificate in queryset.filter(revoked=False):   # биттадан: «Амаллар тарихи» га ёзилсин (audit.py)
+            certificate.revoked, certificate.revoked_at = True, timezone.now()
+            certificate.save(update_fields=['revoked', 'revoked_at'])
+            updated += 1
         self.message_user(request, f'Бекор қилинган калитлар: {updated}')
     revoke_selected.short_description = 'Танланган калитларни бекор қилиш'
 

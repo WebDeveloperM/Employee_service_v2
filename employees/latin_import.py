@@ -25,6 +25,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from . import audit
 from .latin import has_cyrillic, old_latin_to_new, to_latin
 from .models import Department, Employee, EmployeeCategory, PositionCategory, Section, WorkSchedule
 
@@ -351,7 +352,7 @@ class LatinImport:
         for target, items in changed.items():
             model = Employee if target == TARGET_EMPLOYEE else TARGET_MODELS[target]
             fields = sorted({field for _obj, updated in items for field in updated})
-            model.objects.bulk_update([obj for obj, _updated in items], fields, batch_size=500)
+            audit.bulk_update(model, [obj for obj, _updated in items], fields)
 
     def summary(self, changed):
         counts = {target: len(changed.get(target, [])) for target in (TARGET_EMPLOYEE, *TARGET_MODELS)}

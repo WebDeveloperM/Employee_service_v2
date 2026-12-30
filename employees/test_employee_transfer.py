@@ -165,7 +165,7 @@ class OrderHistoryTests(TransferTestCase):
         page = self.html(f'/archive/{self.employee.slug}/')
         places = [page.index(f'№ {number}') for number in ('99-к', '78-к', '77-к', '1-к')]
         self.assertEqual(places, sorted(places))
-        self.assertNotIn('id="transferModal"', page)
+        self.assertNotIn('id="openTransferModalButton"', page)   # архивда фақат «Қайта ишга қабул қилиш»
 
     def test_names_stay_as_they_were_on_the_order(self):
         self.transfer()
@@ -181,7 +181,7 @@ class OrderHistoryTests(TransferTestCase):
             self.assertIn('id="orderHistoryModal"', page)
             self.assertIn('№ 1-к', page)
         self.assertNotIn('id="transferModal"', view)
-        for text in ('id="openTransferModalButton"', 'id="transfer_staff_position_id"', "attachDateInput('transfer_order_date'"):
+        for text in ('id="openTransferModalButton"', 'id="transfer_staff_position_id"', "const TRANSFER_ACTION = 'transfer';"):
             self.assertIn(text, edit)
 
     def test_an_employee_without_orders_has_a_history_too(self):

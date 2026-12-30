@@ -1722,6 +1722,7 @@
             const params = employeeFilterParams();
             params.set('page', String(page));
             params.set('page_size', String(EXPORT_PAGE_SIZE));
+            params.set('export', '1');   // «Амаллар тарихи» учун: ким экспорт қилгани
             return apiRequest(`/template/employees/?${params.toString()}`);
         };
 

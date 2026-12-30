@@ -5,7 +5,7 @@
 {% block extra_head %}<script src="{% asset 'vendor/imask/imask.min.js' %}" defer></script>
 {% if page_mode == 'edit' %}
 <style>
-    #department_id, #section_id, #position { background: #f8fafc; color: #64748b; cursor: not-allowed; opacity: 1; }
+    #department_id, #section_id, #boss_full_name, #position { background: #f8fafc; color: #64748b; cursor: not-allowed; opacity: 1; }
     /* «Лавозим» рўйхатида «бўш иш ўрни йўқ» қизил. Оддий <select> да браузер option нинг фақат ҳаммасини бўяй олади —
        эски браузерда бутун қатор қизил; янгисида (appearance: base-select) фақат шу матн. */
     select.staff-position-select option.no-vacancy { color: #dc2626; }
@@ -59,6 +59,13 @@
                     <i class="fas fa-clock-rotate-left"></i>
                     Буйруқлар тарихи
                     <span class="rounded-full bg-slate-100 px-2 text-xs font-bold text-slate-600">{{ order_history|length }}</span>
+                </button>
+                {% endif %}
+                {% if archive_record %}
+                <button type="button" id="openRehireModalButton" onclick="openTransferModal()"
+                    class="inline-flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-3 text-sm font-bold text-emerald-700">
+                    <i class="fas fa-user-plus"></i>
+                    Қайта ишга қабул қилиш
                 </button>
                 {% endif %}
                 {% if page_mode == 'edit' %}
@@ -234,7 +241,7 @@
                 <div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div>
                         <label class="mb-2 block text-sm font-bold text-slate-700">Цех</label>
-                        {# Цех, бўлим ва лавозим бу ерда ўзгартирилмайди ва сақлашда юборилмайди: фақат буйруқ билан, «Бошқа ишга ўтказиш» орқали. #}
+                        {# Цех, бўлим, цех раҳбари ва лавозим бу ерда ўзгартирилмайди ва сақлашда юборилмайди: фақат буйруқ билан, «Бошқа ишга ўтказиш» орқали. #}
                         <select id="department_id" class="table-filter" disabled>
                             <option value="">Цехни танланг</option>
                             {% for department in departments %}
@@ -253,7 +260,7 @@
                     </div>
                     <div>
                         <label class="mb-2 block text-sm font-bold text-slate-700">Цех раҳбари</label>
-                        <input type="text" id="boss_full_name" value="{{ employee.department.boss_full_name|default_if_none:'' }}" class="table-filter" {% if page_mode == 'view' or can_edit_sizes_only %}disabled{% endif %}>
+                        <input type="text" id="boss_full_name" value="{{ employee.department.boss_full_name|default_if_none:'' }}" class="table-filter" disabled>
                     </div>
                     <div>
                         <label class="mb-2 block text-sm font-bold text-slate-700">Даража (разряд)</label>
@@ -265,7 +272,7 @@
                         <input type="text" id="position" value="{% if latin_edit and employee.position_latin %}{{ employee.position_latin }}{% else %}{{ employee.position|default_if_none:'' }}{% endif %}" class="table-filter" disabled>
                         {% if page_mode == 'edit' %}
                         <p class="mt-2 text-xs font-semibold text-slate-500">
-                            Цех, бўлим ва лавозим фақат буйруқ билан ўзгаради:
+                            Цех, бўлим, цех раҳбари ва лавозим фақат буйруқ билан ўзгаради:
                             <button type="button" onclick="openTransferModal()" class="font-bold text-[var(--info)] hover:underline">Бошқа ишга ўтказиш</button>
                         </p>
                         {% endif %}
@@ -505,6 +512,8 @@
 
     {% endif %}
 
+    {% if archive_record %}{% include 'partials/transfer_modal.html' with rehire=True latin_edit=rehire_latin_edit %}{% endif %}
+
     {% if page_mode == 'edit' and not can_edit_sizes_only %}
     {% include 'partials/dismiss_modal.html' %}
     {% include 'partials/transfer_modal.html' %}
@@ -604,7 +613,7 @@
     const latinEdit = {{ latin_edit|yesno:"true,false" }};   // лотин тилида таҳрирлаш: юқорида лотинча майдонлар
     const canEditSizesOnly = '{{ can_edit_sizes_only|default_if_none:False|yesno:"true,false" }}' === 'true';
     const currentEmployeeImageUrl = '{% if employee.base_image %}{{ employee.base_image.url }}{% endif %}';
-    const employeePosition = JSON.parse(document.getElementById('employeePosition')?.textContent || 'null');   // фақат таҳрирлашда
+    const employeePosition = JSON.parse(document.getElementById('employeePosition')?.textContent || 'null');   // таҳрирлаш ва архив саҳифасида
     const clotheSizeDepartmentSortOrders = new Set(['11', '13', '24']);
 
     document.addEventListener('DOMContentLoaded', function () {
@@ -671,9 +680,8 @@
         const departmentId = departmentSelect.value;
         const selectedDepartmentOption = departmentSelect.options[departmentSelect.selectedIndex];
         const bossName = departmentId ? (selectedDepartmentOption?.dataset?.bossFullName || '') : '';
-        // Лотин тилида цехнинг лотинча раҳбари (киритилмаган бўлса — кириллчаси). Таҳрирлашда ҳам хавфсиз: сервер бу
-        // майдонни фақат department_name билан бирга ёзади, саҳифа эса уни юбормайди (_resolve_department_section; test_latin текширади).
-        bossField.value = (pageMode === 'view' || latinEdit) && window.Latin ? Latin.text(bossName) : bossName;
+        // Лотин тилида цехнинг лотинча раҳбари (киритилмаган бўлса — кириллчаси). Майдон фақат кўрсатилади, сақлашда юборилмайди.
+        bossField.value = window.Latin ? Latin.text(bossName) : bossName;
 
         if (!window._allSectionOptions) {
             window._allSectionOptions = Array.from(sectionSelect.querySelectorAll('option[data-department-id]')).map(opt => ({
@@ -888,7 +896,7 @@
         setLoading(saveButton, true, 'Сақланмоқда...');
 
         const formData = new FormData();
-        ['tabel_number', 'passport_series', 'passport_number', 'gender', 'date_of_birth', 'grade', 'boss_full_name', 'special_clothing_size', 'shoe_size', 'jacket_size', 'tshirt_size', 'date_of_employment', 'hire_order_number', 'hire_order_date', 'work_schedule_id', 'position_category_id', 'employee_category_id', 'phone_number_1', 'phone_number_2', 'login'].forEach(id => {
+        ['tabel_number', 'passport_series', 'passport_number', 'gender', 'date_of_birth', 'grade', 'special_clothing_size', 'shoe_size', 'jacket_size', 'tshirt_size', 'date_of_employment', 'hire_order_number', 'hire_order_date', 'work_schedule_id', 'position_category_id', 'employee_category_id', 'phone_number_1', 'phone_number_2', 'login'].forEach(id => {
             formData.append(id, document.getElementById(id).value);
         });
         // Исм: саҳифада фақат сайт тилидаги алифбодагиси бор (кирилл тилида кириллчаси, лотин тилида лотинчаси).

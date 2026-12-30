@@ -9,7 +9,8 @@ class EmployeesConfig(AppConfig):
     verbose_name = 'Ходимлар хизмати'   # админ панелидаги бўлим номи
 
     def ready(self):
-        from . import schema
+        from . import audit, schema
+        audit.connect()
         self._bootstrap_pki()
 
     def _bootstrap_pki(self):

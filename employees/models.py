@@ -398,6 +398,40 @@ class EmployeeTransfer(models.Model):
         return f'{self.employee} — № {self.order_number}, {self.order_date:%d.%m.%Y}'
 
 
+class EmployeePastEmployment(models.Model):
+    """Қайта ишга қабул қилинган ходимнинг олдинги (якунланган) иш даври — employees/rehire_views.py.
+
+    Қайта қабул қилинганда Employee даги қабул қилиш буйруғи янгиланади, EmployeeArchive ёзуви эса ўчади (ходим архивдан
+    чиқади). Олдинги қабул қилиш ва бекор қилиш буйруқлари йўқолмаслиги учун шу ерга кўчирилади (orders.order_history).
+    """
+
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='past_employments', verbose_name='Ходим')
+    hire_date = models.DateField(null=True, blank=True, verbose_name='Ишга қабул қилинган сана')
+    hire_order_number = models.CharField(max_length=50, blank=True, default='', verbose_name='Қабул қилиш буйруғи рақами')
+    hire_order_date = models.DateField(null=True, blank=True, verbose_name='Қабул қилиш буйруғи санаси')
+    department_name = models.CharField(max_length=255, blank=True, default='', verbose_name='Охирги цех')
+    department_name_latin = models.CharField(max_length=255, blank=True, default='', verbose_name='Охирги цех (лотин)')
+    section_name = models.CharField(max_length=255, blank=True, default='', verbose_name='Охирги бўлим')
+    section_name_latin = models.CharField(max_length=255, blank=True, default='', verbose_name='Охирги бўлим (лотин)')
+    position = models.TextField(blank=True, default='', verbose_name='Охирги лавозим')
+    position_latin = models.TextField(blank=True, default='', verbose_name='Охирги лавозим (лотин)')
+    dismissal_date = models.DateField(verbose_name='Ишдан бўшатилган сана')
+    order_number = models.CharField(max_length=50, verbose_name='Бекор қилиш буйруғи рақами')
+    order_date = models.DateField(verbose_name='Бекор қилиш буйруғи санаси')
+    archived_by_username = models.CharField(max_length=150, blank=True, default='', verbose_name='Ким бекор қилган')
+    archived_at = models.DateTimeField(verbose_name='Архивга ўтказилган')
+    rehired_by_username = models.CharField(max_length=150, blank=True, default='', verbose_name='Ким қайта қабул қилган')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Қайта қабул қилинган')
+
+    class Meta:
+        ordering = ['id']
+        verbose_name = 'Олдинги иш даври'
+        verbose_name_plural = 'Олдинги иш даврлари'
+
+    def __str__(self):
+        return f'{self.employee} — {self.dismissal_date:%d.%m.%Y} гача'
+
+
 class BnpzIdClient(models.Model):
     client_id = models.CharField(max_length=100, unique=True, verbose_name='Мижоз ID си')
     name = models.CharField(max_length=200, verbose_name='Номи')
@@ -560,3 +594,67 @@ class EmployeeReplacement(models.Model):
 
     def __str__(self):
         return f'{self.employee} → {self.substitute}'
+
+
+AUDIT_ROLE_SERVICE = 'service'   # бошқа тизим (TB, docflow) сервис калити билан
+AUDIT_ROLE_SYSTEM = 'system'     # сервернинг ўзи: буйруқ сатри
+AUDIT_ROLE_CHOICES = [*ROLE_CHOICES, (AUDIT_ROLE_SERVICE, 'Бошқа тизим (API)'), (AUDIT_ROLE_SYSTEM, 'Сервер')]
+
+AUDIT_ACTION_CHOICES = [
+    ('create', 'Қўшилди'),
+    ('update', 'Ўзгартирилди'),
+    ('delete', 'Ўчирилди'),
+    ('transfer', 'Бошқа ишга ўтказилди'),
+    ('dismiss', 'Меҳнат шартномаси бекор қилинди'),
+    ('rehire', 'Қайта ишга қабул қилинди'),
+    ('login', 'Тизимга кирди'),
+    ('logout', 'Тизимдан чиқди'),
+    ('login_failed', 'Кириш уриниши: парол нотўғри'),
+    ('export', 'Excel юклаб олинди'),
+    ('open', 'Ҳужжат очилди'),
+]
+
+AUDIT_OBJECT_CHOICES = [
+    ('employee', 'Ходим'),
+    ('department', 'Цех'),
+    ('section', 'Бўлим'),
+    ('staff_position', 'Штат лавозими'),
+    ('user', 'Фойдаланувчи ҳисоби'),
+    ('position_category', 'Лавозим тоифаси'),
+    ('employee_category', 'Ходимлар тоифаси'),
+    ('work_schedule', 'Иш тартиби'),
+    ('bnpzid_client', 'bnpzID мижози'),
+    ('list', 'Рўйхат'),
+]
+
+
+class AuditLog(models.Model):
+    """«Амаллар тарихи»: тизимда ким, қачон, нима қилган (employees/audit.py ёзади). Фақат қўшилади — таҳрирланмайди.
+
+    Ҳамма қиймат матн ҳолида кўчирилади (FK йўқ): фойдаланувчи ёки ходим кейин ўчирилса ҳам, тарих ўзгармайди.
+    """
+
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True, verbose_name='Вақти')
+    username = models.CharField(max_length=150, blank=True, default='', verbose_name='Ким (логин)')
+    user_name = models.CharField(max_length=255, blank=True, default='', verbose_name='Ким (исми)')
+    role = models.CharField(max_length=20, blank=True, default='', choices=AUDIT_ROLE_CHOICES, verbose_name='Роли')
+    ip = models.CharField(max_length=45, blank=True, default='', verbose_name='IP манзил')
+    action = models.CharField(max_length=20, choices=AUDIT_ACTION_CHOICES, verbose_name='Амал')
+    object_type = models.CharField(max_length=20, blank=True, default='', choices=AUDIT_OBJECT_CHOICES, verbose_name='Объект тури')
+    object_id = models.BigIntegerField(null=True, blank=True, verbose_name='Объект ID си')
+    object_name = models.CharField(max_length=500, blank=True, default='', verbose_name='Объект')
+    # [{field, old, new, ui}]: ui=True — қиймат сайт матни («Ҳа», «Эркак»), маълумот эмас: лотин тилида ўгирилади.
+    changes = models.JSONField(default=list, blank=True, verbose_name='Ўзгаришлар')
+    note = models.CharField(max_length=255, blank=True, default='', verbose_name='Изоҳ')
+
+    class Meta:
+        ordering = ['-id']
+        verbose_name = 'Амал'
+        verbose_name_plural = 'Амаллар тарихи'
+        indexes = [
+            models.Index(fields=['role', 'username'], name='audit_role_username'),
+            models.Index(fields=['object_type', 'object_id'], name='audit_object'),
+        ]
+
+    def __str__(self):
+        return f'{self.created_at:%d.%m.%Y %H:%M} {self.username}: {self.get_action_display()} — {self.object_name}'

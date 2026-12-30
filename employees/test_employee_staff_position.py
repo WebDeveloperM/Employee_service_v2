@@ -288,14 +288,16 @@ class EditPageTests(StaffPositionChoiceTestCase):
 
                 self.assertRegex(html, r'<select id="department_id"[^>]* disabled>')
                 self.assertRegex(html, r'<select id="section_id"[^>]* disabled>')
+                self.assertRegex(html, r'<input type="text" id="boss_full_name"[^>]* disabled>')
                 self.assertRegex(html, r'<input type="text" id="position" value="Токарь"[^>]* disabled>')
+                self.assertRegex(html, r'<input type="text" id="transfer_boss_full_name"[^>]* disabled>')   # янги цехники, ўзи чиқади
                 self.assertNotIn('id="staff_position_id"', html)
-                self.assertIn('Цех, бўлим ва лавозим фақат буйруқ билан ўзгаради', html)
+                self.assertIn('Цех, бўлим, цех раҳбари ва лавозим фақат буйруқ билан ўзгаради', html)
                 self.assertIn('id="transferModal"', html)
                 # Эски очиқ саҳифадан сақлаш ҳам ходимни кўчириб юбормасин: бу майдонлар умуман юборилмайди.
                 save = html[html.index('async function saveEmployeePage'):]
                 save = save[:save.index('</script>')]
-                for name in ('department_id', 'section_id', 'position', 'position_latin', 'staff_position_id'):
+                for name in ('department_id', 'section_id', 'boss_full_name', 'position', 'position_latin', 'staff_position_id'):
                     self.assertNotIn(f"'{name}'", save)
 
     def test_the_locked_position_is_shown_in_the_language_of_the_page(self):

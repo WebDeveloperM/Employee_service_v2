@@ -83,24 +83,7 @@
                             <span class="shrink-0 text-xs font-semibold text-slate-400">ёшгача</span>
                         </span>
                     </label>
-                    <div class="w-full sm:ml-auto sm:w-auto">
-                        <div class="flex flex-wrap gap-4">
-                            {% for id, label in period_fields %}
-                            <div class="w-full sm:w-44">
-                                <label for="{{ id }}" class="block text-sm font-semibold text-slate-500">{{ label }}</label>
-                                <div class="relative mt-1.5">
-                                    <input id="{{ id }}" type="text" placeholder="кк/оо/йййй" inputmode="numeric" autocomplete="off"
-                                        class="w-full rounded-md border border-slate-200 bg-white py-2 pl-3 pr-10 text-sm font-semibold text-slate-700 placeholder:font-normal placeholder:text-slate-400 focus:border-[var(--primary)] focus:outline-none">
-                                    <input id="{{ id }}Picker" type="date" min="1950-01-01" tabindex="-1" aria-hidden="true" class="pointer-events-none absolute inset-y-0 right-0 h-full w-10" style="opacity: 0" onchange="applyPeriodCalendar('{{ id }}')">
-                                    <button type="button" onclick="openPeriodCalendar('{{ id }}')" class="absolute inset-y-0 right-0 w-10 text-slate-400 hover:text-slate-700" title="Календарь" aria-label="Календарь">
-                                        <i class="fas fa-calendar-alt"></i>
-                                    </button>
-                                </div>
-                            </div>
-                            {% endfor %}
-                        </div>
-                        <p id="periodHint" class="mt-1.5 text-xs font-semibold text-slate-400"></p>
-                    </div>
+                    {% include 'partials/period_filter.html' %}
                 </div>
             </div>
         </div>
@@ -127,8 +110,8 @@
 </section>
 
 {% include 'partials/employee_table_script.html' %}
+{% include 'partials/period_filter_script.html' %}
 <script>
-    const PERIOD_IDS = ['dateFromFilter', 'dateToFilter'];
     // Давр қайси сана бўйича олинади — «Ҳолати» га боғлиқ (report_views.EmployeeReportTemplateView).
     const PERIOD_HINTS = {
         dismissed: 'Ишдан бўшатилган сана бўйича',
@@ -136,30 +119,8 @@
         inactive: 'Ишга қабул қилинган сана бўйича',
         all: 'Қабул қилинган ёки бўшатилган сана бўйича',
     };
-    const periodMasks = {};
     let reportTimer = null;
     let reportRequest = 0;
-
-    // кк/оо/йййй → {iso, wrong}: чала сана филтрга қўшилмайди, тўлиқ ёзилган, лекин йўқ сана (31/02/2026) — хато.
-    function periodDate(id) {
-        const [day, month, year] = document.getElementById(id).value.split('/');
-        if (!/^\d{4}$/.test(year || '')) {
-            return { iso: '', wrong: false };
-        }
-        const iso = `${year}-${month}-${day}`;
-        const parsed = new Date(`${iso}T00:00:00Z`);
-        const real = Number(year) >= 1950 && !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(iso);
-        return { iso: real ? iso : '', wrong: !real };
-    }
-
-    // Нотўғри сана билан сўров юборилмайди: акс ҳолда жадвал бу филтрсиз чиқиб, чалғитарди.
-    function periodProblem() {
-        const [from, to] = PERIOD_IDS.map(periodDate);
-        if (from.wrong || to.wrong) {
-            return 'Сана нотўғри: кк/оо/йййй кўринишида киритинг.';
-        }
-        return from.iso && to.iso && from.iso > to.iso ? '«Санадан» «Санагача» дан кейин бўлиши мумкин эмас.' : '';
-    }
 
     function reportParams(page) {
         const params = new URLSearchParams({ page: String(page), page_size: String(pageSize), status: document.getElementById('statusFilter').value });
@@ -170,10 +131,7 @@
             const value = document.getElementById(id).value.trim();
             if (value) params.set(name, value);
         });
-        ['date_from', 'date_to'].forEach((name, index) => {
-            const { iso } = periodDate(PERIOD_IDS[index]);
-            if (iso) params.set(name, iso);
-        });
+        addPeriodParams(params);
         return params;
     }
 
@@ -186,11 +144,7 @@
         badge.classList.toggle('hidden', count === 0);
         badge.classList.toggle('inline-flex', count > 0);
 
-        const problem = periodProblem();
-        const hint = document.getElementById('periodHint');
-        hint.textContent = problem || PERIOD_HINTS[status];
-        hint.classList.toggle('text-red-500', Boolean(problem));
-        hint.classList.toggle('text-slate-400', !problem);
+        showPeriodHint(PERIOD_HINTS[status]);
     }
 
     function reportRow(item, index) {
@@ -265,22 +219,6 @@
         reportTimer = window.setTimeout(() => loadEmployees(1), 300);
     }
 
-    // Календарь — браузерники (type="date"): кўринмас майдон матнли майдон билан қиймат алмашади.
-    function openPeriodCalendar(id) {
-        const picker = document.getElementById(`${id}Picker`);
-        picker.value = periodDate(id).iso;
-        if (picker.showPicker) {
-            picker.showPicker();
-        } else {
-            picker.focus();
-        }
-    }
-
-    function applyPeriodCalendar(id) {
-        periodMasks[id].value = document.getElementById(`${id}Picker`).value.split('-').reverse().join('/');
-        loadEmployees(1);
-    }
-
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape') {
             closeTreeFilterDropdown();
@@ -288,9 +226,7 @@
     });
 
     document.addEventListener('DOMContentLoaded', async () => {
-        PERIOD_IDS.forEach(id => {
-            periodMasks[id] = IMask(document.getElementById(id), { mask: '00/00/0000' });
-        });
+        initPeriodFilter();
         ['globalSearchInput', 'tabelFilter', 'phoneFilter', 'ageFilter', ...PERIOD_IDS].forEach(id => {
             const input = document.getElementById(id);
             input.addEventListener('input', scheduleReport);

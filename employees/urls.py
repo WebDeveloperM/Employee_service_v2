@@ -16,7 +16,9 @@ from .views import (
     UserLoginFaceVerifyApiView,
 )
 from .archive_views import EmployeeDismissTemplateView
+from .audit_views import AuditLogTemplateView
 from .document_views import EmployeeDocumentDetailTemplateView, EmployeeDocumentListTemplateView
+from .rehire_views import EmployeeRehireTemplateView
 from .report_views import EmployeeReportTemplateView
 from .transfer_views import EmployeeTransferTemplateView
 from .template_views import (
@@ -58,6 +60,7 @@ from .staff_views import (
 from .web_views import (
     ReportWebView,
     ArchivedEmployeeWebView,
+    AuditLogWebView,
     DashboardView,
     DepartmentsWebView,
     EmployeeCreateWebView,
@@ -94,6 +97,7 @@ urlpatterns = [
     path('profile/edit/', ProfileEditWebView.as_view(), name='profile-edit-web'),
     path('settings/users/', UsersWebView.as_view(), name='users-web'),
     path('settings/access/', UserAccessWebView.as_view(), name='user-access-web'),
+    path('settings/audit/', AuditLogWebView.as_view(), name='audit-web'),
     
     path('api/departments/', DepartmentListApiView.as_view()),
     path('api/departments/<int:pk>/', DepartmentDetailApiView.as_view()),
@@ -140,6 +144,8 @@ urlpatterns = [
     path('api/template/employees/<int:pk>/documents/<int:document_id>/', EmployeeDocumentDetailTemplateView.as_view()),
     path('api/template/employees/<int:pk>/dismiss/', EmployeeDismissTemplateView.as_view()),
     path('api/template/employees/<int:pk>/transfer/', EmployeeTransferTemplateView.as_view()),
+    path('api/template/employees/<int:pk>/rehire/', EmployeeRehireTemplateView.as_view()),
+    path('api/template/audit/', AuditLogTemplateView.as_view()),
     path('api/template/report/', EmployeeReportTemplateView.as_view()),
     path('api/template/employees/<int:pk>/replacement-candidates/', EmployeeReplacementCandidatesTemplateView.as_view()),
     path('api/template/employees/stats/', EmployeeStatsTemplateView.as_view()),

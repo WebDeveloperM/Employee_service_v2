@@ -14,6 +14,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 from rest_framework.response import Response
 
+from .audit_views import STAFF_ROLES, audit_users
 from .bnpzid import build_bnpzid_redirect, get_bnpzid_authorize_request
 from .dashboard_stats import build_dashboard_charts
 from .document_views import employee_documents_payload
@@ -21,10 +22,10 @@ from .import_template import IMPORT_COLUMNS
 from .latin import LANG_LATIN, add_override, employee_overrides, request_lang
 from .latin_import import AUTOMATIC_HEADERS as LATIN_AUTOMATIC_HEADERS, LATIN_FIELDS, TABEL_HEADER as LATIN_TABEL_HEADER
 from .template_views import EmployeeImportExcelTemplateView
-from .models import Department, EMPLOYEE_STATUS_CHOICES, Employee, EmployeeArchive, EmployeeCategory, PositionCategory, Section, ROLE_ADMIN, ROLE_CHOICES, ROLE_HR, StaffPosition, UserProfile, WorkSchedule
+from .models import AUDIT_ACTION_CHOICES, AUDIT_OBJECT_CHOICES, AUDIT_ROLE_CHOICES, Department, EMPLOYEE_STATUS_CHOICES, Employee, EmployeeArchive, EmployeeCategory, PositionCategory, Section, ROLE_ADMIN, ROLE_CHOICES, ROLE_HR, StaffPosition, UserProfile, WorkSchedule
 from .ordering import order_sections_by_code
 from .orders import order_history, order_history_overrides
-from .permissions import is_admin_or_hr
+from .permissions import is_admin, is_admin_or_hr
 from .security import (
     PENDING_FACE_AUTH_ATTEMPTS,
     PENDING_FACE_AUTH_STARTED_AT,
@@ -189,6 +190,8 @@ def start_bnpzid_authorization(request, *, user, profile, bnpzid_request, fresh_
         return 'face_required', ''
 
     clear_pending_face_auth(request.session)
+    # Тизимда турган фойдаланувчи бошқа тизимга ўтяпти: бу янги кириш эмас, «Амаллар тарихи» га ёзилмайди.
+    request.audit_skip_login = not fresh_login
     login(request, user)
     return build_bnpzid_redirect(
         user=user,
@@ -523,18 +526,38 @@ class EmployeeDetailWebView(AuthenticatedTemplateView):
         })
 
 
+# Давр филтри (partials/period_filter.html): (майдон id си, ёрлиғи).
+PERIOD_FIELDS = (('dateFromFilter', 'Санадан'), ('dateToFilter', 'Санагача'))
+
+
 class ReportWebView(AuthenticatedTemplateView):
     """«Ҳисобот»: ишдан бўшатилган (сукут) ва ишлаётган ходимлар, филтрлар ва давр билан (фақат администратор ва HR)."""
 
     def get(self, request, *args, **kwargs):
         denied = redirect_unless_admin_or_hr(request)
-        return denied if denied is not None else render(request, 'report.html', {
-            'period_fields': (('dateFromFilter', 'Санадан'), ('dateToFilter', 'Санагача')),
+        return denied if denied is not None else render(request, 'report.html', {'period_fields': PERIOD_FIELDS})
+
+
+class AuditLogWebView(AuthenticatedTemplateView):
+    """«Амаллар тарихи»: тизимда ким нима қилгани (фақат администратор)."""
+
+    def get(self, request, *args, **kwargs):
+        if not is_admin(request.user):
+            return redirect_unless_admin_or_hr(request) or HttpResponseRedirect('/')
+        return render(request, 'audit.html', {
+            'period_fields': PERIOD_FIELDS,
+            'role_choices': [(STAFF_ROLES, 'Администратор ва HR'), *AUDIT_ROLE_CHOICES],
+            'action_choices': AUDIT_ACTION_CHOICES,
+            'object_choices': AUDIT_OBJECT_CHOICES,
+            'users': audit_users(),
         })
 
 
+NO_WORKPLACE = {'staff_position_id': None, 'department_id': None, 'section_id': None, 'staff_rate': 1}
+
+
 class ArchivedEmployeeWebView(AuthenticatedTemplateView):
-    """Архивдаги ходимнинг тўлиқ карточкаси: ўша кўриш саҳифаси, лекин таҳрирлаш ва ўчиришсиз."""
+    """Архивдаги ходимнинг тўлиқ карточкаси: ўша кўриш саҳифаси, таҳрирлашсиз; «Қайта ишга қабул қилиш» тугмаси билан."""
 
     def get(self, request, slug, *args, **kwargs):
         denied = redirect_unless_admin_or_hr(request)
@@ -554,6 +577,9 @@ class ArchivedEmployeeWebView(AuthenticatedTemplateView):
         return render(request, 'employee_detail.html', {
             'employee': record.employee,
             'archive_record': record,
+            # «Қайта ишга қабул қилиш» ойнаси: лавозим рўйхати учун ходимнинг иш жойи йўқ деб олинади.
+            'employee_position': {**employee_position_payload(record.employee), **NO_WORKPLACE},
+            'rehire_latin_edit': request_lang(request) == LANG_LATIN,
             'latin_page_overrides': overrides,
             'page_mode': 'view',
             'employee_documents': employee_documents_payload(record.employee),

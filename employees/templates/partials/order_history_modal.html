@@ -24,7 +24,7 @@
             {% for event in order_history %}
             <li class="relative flex gap-4 {% if not forloop.last %}pb-6{% endif %}">
                 {% if not forloop.last %}<span class="absolute bottom-0 w-px bg-slate-200" style="left: 1.25rem; top: 2.5rem"></span>{% endif %}
-                {% if event.kind == 'hire' %}
+                {% if event.kind == 'hire' or event.kind == 'rehire' %}
                 <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700"><i class="fas fa-user-plus"></i></span>
                 {% elif event.kind == 'transfer' %}
                 <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[var(--info)]"><i class="fas fa-right-left"></i></span>
@@ -34,7 +34,7 @@
                 <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-3">
                         <p class="text-sm font-bold text-slate-900">
-                            {% if event.kind == 'hire' %}Ишга қабул қилинган{% elif event.kind == 'transfer' %}Бошқа ишга ўтказилган{% else %}Меҳнат шартномаси бекор қилинган{% endif %}
+                            {% if event.kind == 'hire' %}Ишга қабул қилинган{% elif event.kind == 'rehire' %}Қайта ишга қабул қилинган{% elif event.kind == 'transfer' %}Бошқа ишга ўтказилган{% else %}Меҳнат шартномаси бекор қилинган{% endif %}
                         </p>
                         {% if event.order_number or event.order_date %}
                         <p class="rounded-xl bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700">
@@ -61,14 +61,14 @@
                     {% endwith %}
                     {% else %}
                     <p class="mt-1 text-sm text-slate-500">
-                        {% if event.kind == 'hire' %}Ишга қабул қилинган сана{% else %}Ишдан бўшатилган сана{% endif %}:
+                        {% if event.kind == 'dismissal' %}Ишдан бўшатилган сана{% else %}Ишга қабул қилинган сана{% endif %}:
                         <span class="font-bold text-slate-700">{{ event.date|date:'d/m/Y'|default:'киритилмаган' }}</span>
                     </p>
                     {% endif %}
-                    {% if event.archive %}
+                    {% if event.workplace %}
                     <p class="mt-1 text-sm text-slate-500">
-                        Охирги иш жойи: <span class="font-bold text-slate-700">{{ employee.position|default:'—' }}</span>,
-                        <span>{{ event.archive.department_name|default:'—' }}</span>{% if event.archive.section_name %} / <span>{{ event.archive.section_name }}</span>{% endif %}
+                        Охирги иш жойи: <span class="font-bold text-slate-700">{{ event.workplace.position|default:'—' }}</span>,
+                        <span>{{ event.workplace.department|default:'—' }}</span>{% if event.workplace.section %} / <span>{{ event.workplace.section }}</span>{% endif %}
                     </p>
                     {% endif %}
                     {% if event.by %}

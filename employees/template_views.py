@@ -23,6 +23,7 @@ from rest_framework.pagination import PageNumberPagination
 
 from .models import Department, Employee, EmployeeCategory, EmployeeCertificate, EmployeeReplacement, PositionCategory, Section, UserProfile, WorkSchedule, ROLE_ADMIN, ROLE_HR, ROLE_USER
 from .import_template import COLUMN_LABELS, TEMPLATE_FILE_NAME, build_import_template
+from . import audit
 from .latin import employee_latin_full_name, old_latin_to_new
 from .latin_import import LatinImport, LatinImportError, TEMPLATE_FILE_NAME as LATIN_TEMPLATE_FILE_NAME, build_latin_template, read_rows
 from .ordering import order_sections_by_code
@@ -439,6 +440,10 @@ class EmployeeListCreateTemplateView(generics.ListCreateAPIView):
         # Таблица идёт в том же порядке, что и «Штат бирлиги ва лавозим»: страницы режутся по уже упорядоченным id.
         ordered_ids = StaffTreeOrder().sorted_ids(queryset)
         page_ids = self.paginate_queryset(ordered_ids)
+        if request.query_params.get('export') and request.query_params.get('page', '1') == '1':
+            # Excel файл браузерда йиғилади (employees_list.html): экспорт биринчи саҳифа сўровидан билинади.
+            audit.record('export', 'list', object_name='Ходимлар рўйхати',
+                         changes=[audit.change('Ходимлар сони', '', len(ordered_ids))], request=request)
         if page_ids is not None:
             serializer = self.get_serializer(self.employees_in_tree_order(page_ids), many=True)
             return Response({

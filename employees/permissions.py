@@ -57,6 +57,15 @@ class IsAdminOrHrRole(BasePermission):
         return is_admin_or_hr(request.user)
 
 
+class IsAdminRole(BasePermission):
+    """Фақат администратор (ёки суперфойдаланувчи): «Амаллар тарихи»."""
+
+    message = 'Бу бўлим фақат администратор учун.'
+
+    def has_permission(self, request, view):
+        return is_admin(request.user)
+
+
 class AdminOrHrCanWrite(BasePermission):
     """Читать может любой вошедший, менять (POST/PUT/PATCH/DELETE) — только администратор или HR.
 

@@ -15,6 +15,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from . import audit
 from .models import DOCUMENT_DIPLOMA, DOCUMENT_KIND_CHOICES, DOCUMENT_PASSPORT, Employee, EmployeeDocument
 from .permissions import IsAdminOrHrRole
 from .security import client_ip, security_log
@@ -118,6 +119,9 @@ class EmployeeDocumentDetailTemplateView(APIView):
         except FileNotFoundError:
             raise Http404
         log_document('opened', request, document)
+        audit.record('open', 'employee', document.employee_id, audit.object_name(document.employee), [
+            audit.change(f'Ҳужжат: {document.get_kind_display()}', '', document.original_name),
+        ], request=request)
         response = FileResponse(content, content_type='application/pdf')
         response['Content-Disposition'] = content_disposition_header(False, document.original_name)
         response['Cache-Control'] = 'private, no-store'   # умумий компьютерда паспорт браузер кешида қолмасин

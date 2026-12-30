@@ -1,0 +1,257 @@
+{% extends 'base.html' %}
+{% load assets %}
+
+{# IMask — филтрдаги давр саналари учун. #}
+{% block extra_head %}<script src="{% asset 'vendor/imask/imask.min.js' %}" defer></script>{% endblock %}
+
+{% block title %}Амаллар тарихи - Ходимлар хизмати{% endblock %}
+
+{% block content %}
+<section class="space-y-4">
+    <h2 class="font-display text-2xl font-bold text-slate-900">Амаллар тарихи</h2>
+
+    <div class="flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3">
+        <i class="fas fa-magnifying-glass text-slate-400"></i>
+        <input id="globalSearchInput" type="text" placeholder="Ходим, табель, цех ёки фойдаланувчи бўйича қидириш..."
+            autocomplete="off" autocapitalize="off" spellcheck="false"
+            class="w-full border-0 bg-transparent p-0 text-base text-slate-700 placeholder:text-slate-400 focus:outline-none">
+    </div>
+
+    <p class="text-xl font-medium text-slate-900">Амаллар : <span id="auditCount" class="font-bold">—</span></p>
+
+    <div class="rounded-xl border border-slate-100 bg-white p-4 shadow-sm sm:p-5">
+        <div class="-mx-4 mb-4 flex flex-col gap-3 border-b border-slate-200 px-4 pb-4 sm:-mx-5 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
+            <label class="flex items-center gap-2 text-sm font-semibold text-slate-500">
+                Кўрсатиш:
+                <select id="pageSizeSelect" class="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700">
+                    <option value="10">10</option>
+                    <option value="20" selected>20</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                </select>
+            </label>
+            <div class="flex flex-wrap items-center justify-end gap-3">
+                <button id="filterToggleButton" type="button" onclick="toggleFilterPanel()"
+                    aria-expanded="false" aria-controls="filterPanel"
+                    class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
+                    <i class="fas fa-filter text-[var(--primary)]"></i>
+                    Филтр
+                    <span id="filterBadge" class="hidden h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-[var(--primary)] px-1.5 text-xs font-bold text-white"></span>
+                    <i id="filterChevron" class="fas fa-chevron-down text-xs text-slate-400 transition-transform duration-200"></i>
+                </button>
+                <div id="paginationTop" class="flex flex-wrap items-center justify-end gap-2"></div>
+            </div>
+        </div>
+
+        <div id="filterPanel" inert aria-hidden="true" class="grid grid-rows-[0fr] transition-[grid-template-rows] duration-200 ease-out">
+            <div class="overflow-hidden">
+                <div class="mb-4 flex flex-wrap items-start gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
+                    <label class="block w-full text-sm font-semibold text-slate-500 sm:w-52">
+                        Роли
+                        <select id="roleFilter" class="mt-1.5 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700">
+                            <option value="">Барчаси</option>
+                            {% for value, label in role_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                        </select>
+                    </label>
+                    <label class="block w-full text-sm font-semibold text-slate-500 sm:w-52">
+                        Фойдаланувчи
+                        <select id="userFilter" class="mt-1.5 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700">
+                            <option value="">Барчаси</option>
+                            {% for user in users %}<option value="{{ user.username }}" data-no-translit>{{ user.username }}{% if user.name %} — {{ user.name }}{% endif %}</option>{% endfor %}
+                        </select>
+                    </label>
+                    <label class="block w-full text-sm font-semibold text-slate-500 sm:w-52">
+                        Амал
+                        <select id="actionFilter" class="mt-1.5 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700">
+                            <option value="">Барчаси</option>
+                            {% for value, label in action_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                        </select>
+                    </label>
+                    <label class="block w-full text-sm font-semibold text-slate-500 sm:w-52">
+                        Объект
+                        <select id="objectFilter" class="mt-1.5 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700">
+                            <option value="">Барчаси</option>
+                            {% for value, label in object_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                        </select>
+                    </label>
+                    {% include 'partials/period_filter.html' %}
+                </div>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto overflow-y-hidden">
+            <table class="min-w-full border-separate border-spacing-0">
+                <thead>
+                    <tr class="text-left text-sm font-bold text-slate-900">
+                        <th class="border-b border-slate-200 px-4 py-4">Вақти</th>
+                        <th class="border-b border-slate-200 px-4 py-4">Ким</th>
+                        <th class="border-b border-slate-200 px-4 py-4">Амал</th>
+                        <th class="border-b border-slate-200 px-4 py-4">Объект</th>
+                        <th class="w-full border-b border-slate-200 px-4 py-4">Тафсилот</th>
+                    </tr>
+                </thead>
+                <tbody id="auditTableBody"></tbody>
+            </table>
+        </div>
+        <p id="auditMessage" class="px-6 py-12 text-center text-sm font-semibold text-slate-500">Юкланмоқда...</p>
+        <div id="pagination" class="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"></div>
+    </div>
+</section>
+
+{% include 'partials/employee_table_script.html' %}
+{% include 'partials/period_filter_script.html' %}
+<script>
+    const AUDIT_FILTERS = { role: 'roleFilter', username: 'userFilter', action: 'actionFilter', object_type: 'objectFilter' };
+    const ACTION_COLORS = {
+        create: 'bg-emerald-50 text-emerald-700', rehire: 'bg-emerald-50 text-emerald-700',
+        update: 'bg-blue-50 text-[var(--info)]', transfer: 'bg-blue-50 text-[var(--info)]',
+        delete: 'bg-red-50 text-red-600', dismiss: 'bg-red-50 text-red-600', login_failed: 'bg-red-50 text-red-600',
+    };
+    const VISIBLE_CHANGES = 4;   // қолгани «Яна … та» остида
+    let auditTimer = null;
+    let auditRequest = 0;
+
+    function auditParams(page) {
+        const params = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+        Object.entries({ search: 'globalSearchInput', ...AUDIT_FILTERS }).forEach(([name, id]) => {
+            const value = document.getElementById(id).value.trim();
+            if (value) params.set(name, value);
+        });
+        addPeriodParams(params);
+        return params;
+    }
+
+    function syncAuditFilters() {
+        const count = Object.values(AUDIT_FILTERS).filter(id => document.getElementById(id).value).length
+            + PERIOD_IDS.filter(id => periodDate(id).iso).length;
+        const badge = document.getElementById('filterBadge');
+        badge.textContent = String(count);
+        badge.classList.toggle('hidden', count === 0);
+        badge.classList.toggle('inline-flex', count > 0);
+        showPeriodHint('Амал бажарилган сана бўйича');
+    }
+
+    // Маълумот қандай ёзилган бўлса, шундай кўринади (лотин тилида ҳам); сайт матни (ui: «Ҳа», «Эркак») ўгирилади.
+    function changeValue(value, isUiText, className) {
+        return value
+            ? `<span class="${className}" ${isUiText ? '' : 'data-no-translit'}>${escapeHtml(value)}</span>`
+            : '<span class="text-slate-400">бўш</span>';
+    }
+
+    function changeLine(item, action) {
+        const oldValue = changeValue(item.old, item.ui, 'text-slate-500');
+        const newValue = changeValue(item.new, item.ui, 'font-semibold text-slate-900');
+        let value = `${oldValue} <i class="fas fa-arrow-right mx-1 text-xs text-slate-400"></i> ${newValue}`;
+        if (!item.old) {
+            value = newValue;
+        } else if (action === 'delete') {
+            value = oldValue;
+        }
+        return `<li class="break-words"><span class="text-slate-500">${escapeHtml(item.field)}:</span> ${value}</li>`;
+    }
+
+    function changesHtml(item) {
+        const lines = item.changes.map(change => changeLine(change, item.action));
+        const hidden = lines.length > VISIBLE_CHANGES + 1 ? lines.splice(VISIBLE_CHANGES) : [];
+        const more = hidden.length
+            ? `<details class="mt-1"><summary class="cursor-pointer font-bold text-[var(--info)]">Яна ${hidden.length} та</summary><ul class="mt-1 space-y-1">${hidden.join('')}</ul></details>`
+            : '';
+        const note = item.note ? `<p class="mb-1 text-slate-500">${escapeHtml(item.note)}</p>` : '';
+        return note || lines.length ? `${note}<ul class="space-y-1">${lines.join('')}</ul>${more}` : '—';
+    }
+
+    function auditRow(item) {
+        const cell = 'border-b border-slate-100 px-4 py-3 align-top text-sm text-slate-700';
+        const [day, time] = item.created_at.split(' ');
+        const who = item.username || item.user_name || item.role_label || 'Номаълум';
+        const isAccount = Boolean(item.username || item.user_name);
+        const name = item.url
+            ? `<a href="${escapeHtml(item.url)}" class="font-bold text-slate-900 hover:underline">${escapeHtml(item.object_name)}</a>`
+            : `<span class="font-bold text-slate-900">${escapeHtml(item.object_name) || '—'}</span>`;
+        return `
+            <tr class="hover:bg-slate-50">
+                <td class="${cell} whitespace-nowrap">
+                    <span class="block font-semibold">${escapeHtml(day)}</span>
+                    <span class="block text-xs text-slate-500">${escapeHtml(time)}</span>
+                </td>
+                <td class="${cell} whitespace-nowrap">
+                    <span class="block font-bold text-slate-900" ${isAccount ? 'data-no-translit' : ''}>${escapeHtml(who)}</span>
+                    ${item.username && item.user_name ? `<span class="block text-xs text-slate-700" data-no-translit>${escapeHtml(item.user_name)}</span>` : ''}
+                    ${isAccount ? `<span class="block text-xs text-slate-500">${escapeHtml(item.role_label)}</span>` : ''}
+                    ${item.ip ? `<span class="block text-xs text-slate-400">${escapeHtml(item.ip)}</span>` : ''}
+                </td>
+                <td class="${cell}">
+                    <span class="inline-block rounded-lg px-3 py-1 text-xs font-bold ${ACTION_COLORS[item.action] || 'bg-slate-100 text-slate-700'}">${escapeHtml(item.action_label)}</span>
+                </td>
+                <td class="${cell}" style="min-width: 14rem">
+                    <span class="block text-xs text-slate-500">${escapeHtml(item.object_label)}</span>
+                    <span data-no-translit>${name}</span>
+                </td>
+                <td class="${cell} text-xs" style="min-width: 20rem">${changesHtml(item)}</td>
+            </tr>`;
+    }
+
+    function renderAudit(rows, count, page, emptyMessage) {
+        totalEmployees = count;   // employee_table_script.html даги умумий саҳифалаш ўзгарувчилари
+        totalPages = Math.max(1, Math.ceil(count / pageSize));
+        currentPage = Math.min(Math.max(1, page), totalPages);
+        filteredEmployees = rows;
+        document.getElementById('auditTableBody').innerHTML = rows.map(auditRow).join('');
+        document.getElementById('auditCount').textContent = count;
+        const message = document.getElementById('auditMessage');
+        message.textContent = emptyMessage;
+        message.classList.toggle('hidden', rows.length > 0);
+        renderPagination();
+    }
+
+    async function loadEmployees(page = 1) {   // номи умумий: саҳифалаш ва давр филтри шуни чақиради
+        window.clearTimeout(auditTimer);
+        const request = ++auditRequest;   // фақат охирги сўровнинг жавоби кўрсатилади
+        syncAuditFilters();
+        const problem = periodProblem();
+        if (problem) {
+            renderAudit([], 0, 1, problem);
+            return;
+        }
+        try {
+            const payload = await apiRequest(`/template/audit/?${auditParams(page)}`);
+            if (request === auditRequest) {
+                renderAudit(payload.results, payload.count, page, 'Танланган шартлар бўйича амал топилмади.');
+            }
+        } catch (error) {
+            if (request === auditRequest) {
+                renderAudit([], 0, 1, 'Амаллар тарихи юкланмади. Саҳифани янгиланг.');
+            }
+        }
+    }
+
+    function scheduleAudit() {
+        syncAuditFilters();
+        window.clearTimeout(auditTimer);
+        auditTimer = window.setTimeout(() => loadEmployees(1), 300);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        initPeriodFilter();
+        ['globalSearchInput', ...PERIOD_IDS].forEach(id => {
+            const input = document.getElementById(id);
+            input.addEventListener('input', scheduleAudit);
+            input.addEventListener('keydown', event => {
+                if (event.key === 'Enter') {
+                    loadEmployees(1);
+                }
+            });
+        });
+        Object.values(AUDIT_FILTERS).forEach(id => {
+            document.getElementById(id).addEventListener('change', () => loadEmployees(1));
+        });
+        const pageSizeSelect = document.getElementById('pageSizeSelect');
+        pageSize = Number(pageSizeSelect.value) || 20;   // «орқага» қайтганда браузер аввалги танловни тиклайди
+        pageSizeSelect.addEventListener('change', () => {
+            pageSize = Number(pageSizeSelect.value) || 20;
+            loadEmployees(1);
+        });
+        loadEmployees(1);
+    });
+</script>
+{% endblock %}

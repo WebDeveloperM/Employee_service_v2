@@ -1,10 +1,14 @@
-{# «Бошқа ишга ўтказиш» ойнаси: ходимни таҳрирлаш саҳифаси. Саҳифага position_picker_script.html ва date_input_script.html керак. #}
+{% comment %}
+Янги иш жойи ва буйруқ ойнаси. Саҳифага position_picker_script.html, date_input_script.html ва employeePosition керак.
+- таҳрирлаш саҳифасида — «Бошқа ишга ўтказиш» (transfer_views.py);
+- архив карточкасида rehire=True билан — «Қайта ишга қабул қилиш» (rehire_views.py): қўшимча ишга қабул қилинган сана.
+{% endcomment %}
 <div id="transferModal" style="margin-top: 0" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 px-4"
     onclick="if (event.target === this) closeTransferModal()">
     <div class="w-full max-w-2xl overflow-y-auto rounded-[28px] bg-white p-6 shadow-2xl" style="max-height: 94vh">
         <div class="flex items-start justify-between gap-4">
             <div>
-                <h3 class="font-display text-2xl font-bold text-slate-900">Бошқа ишга ўтказиш</h3>
+                <h3 class="font-display text-2xl font-bold text-slate-900">{% if rehire %}Қайта ишга қабул қилиш{% else %}Бошқа ишга ўтказиш{% endif %}</h3>
                 <p class="mt-1 text-sm font-bold text-slate-700">{{ employee }}{% if employee.tabel_number %} · {{ employee.tabel_number }}{% endif %}</p>
             </div>
             <button type="button" onclick="closeTransferModal()" class="rounded-xl border border-slate-200 px-3 py-2 text-slate-500 hover:bg-slate-50" aria-label="Ёпиш">
@@ -13,11 +17,19 @@
         </div>
 
         <div class="mt-4 rounded-2xl bg-slate-50 p-4">
-            <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Ҳозирги иш жойи</p>
+            <p class="text-xs font-bold uppercase tracking-wider text-slate-400">{% if rehire %}Олдинги иш жойи{% else %}Ҳозирги иш жойи{% endif %}</p>
             <p class="mt-1 text-sm font-bold text-slate-900">{{ employee.position|default:'Лавозим танланмаган' }}</p>
+            {% if rehire %}
+            <p class="mt-1 text-xs text-slate-500">
+                <span>{{ archive_record.department_name|default:'—' }}</span>{% if archive_record.section_name %} / <span>{{ archive_record.section_name }}</span>{% endif %}
+            </p>
+            <p class="mt-1 text-xs text-slate-500">Ишдан бўшатилган сана: {{ archive_record.dismissal_date|date:'d/m/Y' }}</p>
+            {% else %}
             <p class="mt-1 text-xs text-slate-500">
                 <span>{{ employee.department.name|default:'—' }}</span>{% if employee.section %} / <span>{{ employee.section.name }}</span>{% endif %}
             </p>
+            {% if employee.department.boss_full_name %}<p class="mt-1 text-xs text-slate-500">Цех раҳбари: <span>{{ employee.department.boss_full_name }}</span></p>{% endif %}
+            {% endif %}
         </div>
 
         <form class="mt-4 space-y-4" onsubmit="submitTransfer(event)">
@@ -35,8 +47,19 @@
                     </select>
                 </div>
             </div>
+            <div>
+                <label class="mb-2 block text-sm font-bold text-slate-700" for="transfer_boss_full_name">Янги цех раҳбари</label>
+                {# Раҳбар — цехнинг маълумоти: танланган цехдан олинади, бу ерда ёзилмайди. #}
+                <input type="text" id="transfer_boss_full_name" class="table-filter bg-slate-50 text-slate-500" placeholder="Цех танланганда ўзи чиқади" disabled>
+            </div>
             <div>{% include 'partials/position_picker_inputs.html' with prefix='transfer_' label='Янги лавозим' %}</div>
-            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div class="grid grid-cols-1 gap-4 {% if rehire %}md:grid-cols-3{% else %}md:grid-cols-2{% endif %}">
+                {% if rehire %}
+                <div>
+                    <label class="mb-2 block text-sm font-bold text-slate-700" for="transfer_date_of_employment">Қабул қилинган сана</label>
+                    <input type="text" id="transfer_date_of_employment" required value="{% now 'd/m/Y' %}" class="table-filter" placeholder="кк/оо/йййй" inputmode="numeric" autocomplete="off">
+                </div>
+                {% endif %}
                 <div>
                     <label class="mb-2 block text-sm font-bold text-slate-700" for="transfer_order_number">Буйруқ рақами</label>
                     <input type="text" id="transfer_order_number" required maxlength="50" class="table-filter" placeholder="№" autocomplete="off">
@@ -47,8 +70,13 @@
                 </div>
             </div>
             <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700">
+                {% if rehire %}
+                Тасдиқлангандан кейин ходим барча олдинги маълумоти билан рўйхатга қайтади ва логини яна ишлайди.
+                Олдинги буйруқлари тарихида қолади.
+                {% else %}
                 Тасдиқлангандан кейин ходим дарҳол янги иш жойига ўтади ва буйруқ унинг тарихига ёзилади.
                 Саҳифадаги сақланмаган ўзгаришлар сақланмайди.
+                {% endif %}
             </div>
             <div class="flex justify-end gap-3">
                 <button type="button" onclick="closeTransferModal()" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50">Ёпиш</button>
@@ -59,12 +87,14 @@
 </div>
 
 <script>
-    // ---- Бошқа ишга ўтказиш (employees/transfer_views.py) ----
+    // ---- Бошқа ишга ўтказиш (employees/transfer_views.py) ёки қайта ишга қабул қилиш (employees/rehire_views.py) ----
+    const TRANSFER_ACTION = '{% if rehire %}rehire{% else %}transfer{% endif %}';
+    const TRANSFER_DATES = [{% if rehire %}'date_of_employment', {% endif %}'order_date'];
     let transferPicker = null;
 
     document.addEventListener('DOMContentLoaded', () => {
-        attachDateInput('transfer_order_date', { pastOnly: true });
-        transferPicker = createPositionPicker({ prefix: 'transfer_', employee: employeePosition, latinEdit });
+        TRANSFER_DATES.forEach(name => attachDateInput(`transfer_${name}`, { pastOnly: true }));
+        transferPicker = createPositionPicker({ prefix: 'transfer_', employee: employeePosition, latinEdit: {{ latin_edit|yesno:"true,false" }} });
     });
 
     document.addEventListener('keydown', event => {
@@ -101,7 +131,16 @@
         document.getElementById('transfer_section_id').replaceChildren(
             new Option('Бўлимни танланг', ''), ...sections.map(option => new Option(option.text, option.value)),
         );
+        showTransferBoss(departmentId);
         transferPicker.load();
+    }
+
+    function showTransferBoss(departmentId) {
+        const department = [...document.getElementById('department_id').options].find(option => option.value === departmentId);
+        const boss = departmentId ? (department?.dataset.bossFullName || '') : '';
+        const field = document.getElementById('transfer_boss_full_name');
+        field.value = window.Latin ? Latin.text(boss) : boss;
+        field.placeholder = departmentId ? 'Киритилмаган' : 'Цех танланганда ўзи чиқади';
     }
 
     async function submitTransfer(event) {
@@ -112,13 +151,13 @@
             showToast(problem, 'error');
             return;
         }
-        ['department_id', 'section_id', 'order_number', 'order_date'].forEach(name => {
+        ['department_id', 'section_id', 'order_number', ...TRANSFER_DATES].forEach(name => {
             formData.append(name, document.getElementById(`transfer_${name}`).value.trim());
         });
         const button = document.getElementById('transferSubmitButton');
         setLoading(button, true, 'Бажарилмоқда...');
         try {
-            const payload = await apiRequest(`/template/employees/${employeeId}/transfer/`, { method: 'POST', body: formData });
+            const payload = await apiRequest(`/template/employees/${employeeId}/${TRANSFER_ACTION}/`, { method: 'POST', body: formData });
             showToast(payload.message);
             // replace: «Орқага» билан эски иш жойи турган формага қайтиб, уни сақлаб юборилмасин.
             window.setTimeout(() => window.location.replace(`/employees/${payload.data.slug}/#orders`), 600);
