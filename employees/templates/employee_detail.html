@@ -276,14 +276,15 @@
                         </div>
                         {% if page_mode == 'edit' and not can_edit_sizes_only %}
                         {# Лавозим шу цех/бўлимнинг штат жадвалидан танланади. Пастдаги матнли майдон — фақат штат ажратилмайдиган бўлимларда. #}
-                        <div class="flex items-start gap-2">
-                            <div class="min-w-0 flex-1">
+                        {# Рўйхат 50% + қўшимча матн 50%: юқоридаги ва пастдаги майдонлар устунлари билан бир текисда. #}
+                        <div class="grid grid-cols-2 items-start gap-4">
+                            <div class="min-w-0">
                                 <select id="staff_position_id" class="table-filter" onchange="onStaffPositionChange()">
                                     <option value="">Юкланмоқда...</option>
                                 </select>
                             </div>
                             {# Шогирд: танланган лавозимдан кейинги матн («Иш юритувчи» + «шогирди»). Лавозим танлангандагина кўринади. #}
-                            <div id="positionSuffixFields" class="hidden w-32 shrink-0 space-y-2">
+                            <div id="positionSuffixFields" class="hidden min-w-0 space-y-2">
                                 <input type="text" id="position_suffix" maxlength="100" class="table-filter" placeholder="шогирди" aria-label="Шогирд учун қўшимча матн"
                                     title="Шогирд бўлса, «шогирди» деб ёзинг. Оддий ходим учун бўш қолдиринг." autocomplete="off" oninput="onPositionSuffixInput()" onchange="onStaffPositionChange()">
                                 {% if latin_edit %}
