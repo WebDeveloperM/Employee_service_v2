@@ -1,20 +1,19 @@
-"""«Архив» API си (веб-саҳифа учун): шартномани бекор қилиш ва архивдаги ходимлар рўйхати. Фақат администратор ва HR."""
-from django.db import models, transaction
+"""Меҳнат шартномасини бекор қилиш API си (веб-саҳифа учун). Фақат администратор ва HR. Рўйхат — report_views.py («Ҳисобот»)."""
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import generics, serializers
+from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .archive import archive_employee
-from .latin import employee_latin_full_name, old_latin_to_new
+from .latin import employee_latin_full_name
 from .models import Employee, EmployeeArchive
 from .permissions import IsAdminOrHrRole, is_admin
 from .security import client_ip, security_log
 from .serializers import EMPLOYEE_DATE_INPUT_FORMATS, EMPLOYEE_DATE_OUTPUT_FORMAT, is_privileged_account
-from .template_views import StandardResultsSetPagination
 from .thumbnails import thumbnail_url
 
 OLDEST_YEAR = 1950   # «0026» каби чала ёзилган йилни қабул қилмаслик учун
@@ -83,7 +82,7 @@ class EmployeeDismissTemplateView(APIView):
                           employee.pk, employee.tabel_number, request.user.get_username(), client_ip(request))
         return Response({
             'success': True,
-            'message': 'Меҳнат шартномаси бекор қилинди, ходим архивга ўтказилди',
+            'message': 'Меҳнат шартномаси бекор қилинди, ходим «Ҳисобот» бўлимига ўтказилди',
             'data': EmployeeArchiveSerializer(record, context={'request': request}).data,
         })
 
@@ -112,31 +111,3 @@ class EmployeeArchiveSerializer(serializers.ModelSerializer):
 
     def get_photo(self, record):
         return thumbnail_url(record.employee.base_image, self.context.get('request')) or ''
-
-
-class EmployeeArchiveListTemplateView(generics.ListAPIView):
-    """Архивдаги ходимлар, охирги бўшаганлар биринчи. ?search= — ҳар бир сўз Ф.И.Ш., табель, лавозим, цех ёки буйруқ рақамида."""
-
-    serializer_class = EmployeeArchiveSerializer
-    permission_classes = [IsAuthenticated, IsAdminOrHrRole]
-    pagination_class = StandardResultsSetPagination
-
-    CYRILLIC_FIELDS = (
-        'employee__last_name', 'employee__first_name', 'employee__surname', 'employee__tabel_number', 'employee__position',
-        'department_name', 'section_name', 'order_number',
-    )
-    LATIN_FIELDS = (
-        'employee__last_name_latin', 'employee__first_name_latin', 'employee__surname_latin', 'employee__position_latin',
-        'department_name_latin', 'section_name_latin',
-    )
-
-    def get_queryset(self):
-        queryset = EmployeeArchive.objects.select_related('employee').filter(employee__is_deleted=True)
-        for word in self.request.query_params.get('search', '').split():
-            condition = models.Q()
-            for field in self.CYRILLIC_FIELDS:
-                condition |= models.Q(**{f'{field}__icontains': word})
-            for field in self.LATIN_FIELDS:
-                condition |= models.Q(**{f'{field}__icontains': old_latin_to_new(word)})
-            queryset = queryset.filter(condition)
-        return queryset

@@ -519,12 +519,14 @@ class EmployeeDetailWebView(AuthenticatedTemplateView):
         })
 
 
-class ArchiveWebView(AuthenticatedTemplateView):
-    """«Архив»: меҳнат шартномаси бекор қилинган ходимлар рўйхати (фақат администратор ва HR)."""
+class ReportWebView(AuthenticatedTemplateView):
+    """«Ҳисобот»: ишдан бўшатилган (сукут) ва ишлаётган ходимлар, филтрлар ва давр билан (фақат администратор ва HR)."""
 
     def get(self, request, *args, **kwargs):
         denied = redirect_unless_admin_or_hr(request)
-        return denied if denied is not None else render(request, 'archive.html')
+        return denied if denied is not None else render(request, 'report.html', {
+            'period_fields': (('dateFromFilter', 'Санадан'), ('dateToFilter', 'Санагача')),
+        })
 
 
 class ArchivedEmployeeWebView(AuthenticatedTemplateView):

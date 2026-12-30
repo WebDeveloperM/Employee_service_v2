@@ -314,6 +314,73 @@ def born_before_cutoff(years, today=None):
         return today.replace(year=year, day=28)
 
 
+EMPLOYEE_SEARCH_FIELDS = ('first_name', 'last_name', 'surname', 'tabel_number', 'position')
+EMPLOYEE_LATIN_SEARCH_FIELDS = ('first_name_latin', 'last_name_latin', 'surname_latin', 'position_latin')
+
+
+def filter_employees(queryset, params, extra_search_fields=(), extra_latin_search_fields=()):
+    """Ходимлар рўйхати ва «Ҳисобот» учун умумий филтрлар: search, tabel_number, phone, max_age, department_id, section_id."""
+    # Қидирув сўзларга бўлинади: ҳар бир сўз исм, фамилия, отасининг исми, табель ёки лавозимдан биронтасида
+    # учраши керак. Шунинг учун «Фазилов Акбар» ҳам, «Акбар Фазилов Алишерович» ҳам ходимни топади.
+    # Лотинча майдонлар ҳам қаралади («Özbek (lotin)» тилида): эски ёзувдаги «sh/ch/oʻ/gʻ» янги алифбога ўгирилади.
+    for word in params.get('search', '').split():
+        latin_word = old_latin_to_new(word)
+        condition = models.Q()
+        for field in (*EMPLOYEE_SEARCH_FIELDS, *extra_search_fields):
+            condition |= models.Q(**{f'{field}__icontains': word})
+        for field in (*EMPLOYEE_LATIN_SEARCH_FIELDS, *extra_latin_search_fields):
+            condition |= models.Q(**{f'{field}__icontains': latin_word})
+        queryset = queryset.filter(condition)
+
+    tabel_number = params.get('tabel_number', '').strip()
+    if tabel_number:
+        queryset = queryset.filter(tabel_number__icontains=tabel_number)
+
+    # Телефон бўйича қидирув: Телефон 1 ёки Телефон 2 дан биронтасида киритилган рақамлар учраши керак.
+    # Рақамлар базада турлича сақланган («+998 90 123 45 67», «+998901234567», «901234567»), шунинг учун
+    # икки томон ҳам фақат рақамларга келтирилади: «90 123», «+998(90)123» ва «901234567» бир хил ишлайди.
+    phone = params.get('phone', '').strip()
+    if phone:
+        digits = re.sub(r'\D', '', phone)
+        if not digits:
+            return queryset.none()   # рақамсиз матн ҳеч кимга мос келмайди (рўйхатни жим тўлиқ қайтармаймиз)
+        queryset = queryset.annotate(
+            phone_1_digits=models.Func(models.F('phone_number_1'), models.Value(r'\D'), models.Value(''), models.Value('g'),
+                                       function='regexp_replace', output_field=models.CharField()),
+            phone_2_digits=models.Func(models.F('phone_number_2'), models.Value(r'\D'), models.Value(''), models.Value('g'),
+                                       function='regexp_replace', output_field=models.CharField()),
+        )
+        conditions = models.Q(phone_1_digits__contains=digits) | models.Q(phone_2_digits__contains=digits)
+        if digits.startswith('998') and len(digits) >= 5:
+            # «+998 90 123…» деб ёзилса, давлат кодисиз сақланган «90123…» ҳам топилади.
+            local = digits[3:]
+            conditions |= models.Q(phone_1_digits__startswith=local) | models.Q(phone_2_digits__startswith=local)
+        queryset = queryset.filter(conditions)
+
+    # Ёши бўйича: «30» — 30 ёшгача (30 ёш ҳам киради), яъни 31 ёшга ҳали тўлмаганлар.
+    # Туғилган санаси киритилмаган ходимларнинг ёши номаълум — улар чиқмайди.
+    max_age = params.get('max_age', '').strip()
+    if max_age:
+        # isdigit() эмас: у «²» ни ҳам рақам дейди-ю, int() йиқилади (500). Узунлик чегараси — жуда узун сон ҳам 500 бермаслиги учун.
+        if not re.fullmatch(r'[0-9]{1,9}', max_age):
+            return queryset.none()   # «abc», «-5», «30.5» — ҳеч кимга мос келмайди (рўйхатни жим тўлиқ қайтармаймиз)
+        queryset = queryset.filter(date_of_birth__gt=born_before_cutoff(int(max_age) + 1))
+
+    department_id = params.get('department_id')
+    if department_id:
+        queryset = queryset.filter(department_id=department_id)
+
+    section_id = params.get('section_id')
+    if section_id:
+        # Родительский отдел включает сотрудников всех своих вложенных отделов.
+        if str(section_id).isdigit():
+            queryset = queryset.filter(section_id__in=SectionIndex().subtree(int(section_id)))
+        else:
+            queryset = queryset.filter(section_id=section_id)
+
+    return queryset
+
+
 class EmployeeListCreateTemplateView(generics.ListCreateAPIView):
     """Ходимларни бошқариш (веб-саҳифа): фақат администратор ва HR."""
 
@@ -333,56 +400,7 @@ class EmployeeListCreateTemplateView(generics.ListCreateAPIView):
             'tabel_number',
         )
 
-        # Қидирув сўзларга бўлинади: ҳар бир сўз исм, фамилия, отасининг исми, табель ёки лавозимдан биронтасида
-        # учраши керак. Шунинг учун «Фазилов Акбар» ҳам, «Акбар Фазилов Алишерович» ҳам ходимни топади.
-        # Лотинча майдонлар ҳам қаралади («Özbek (lotin)» тилида): эски ёзувдаги «sh/ch/oʻ/gʻ» янги алифбога ўгирилади.
-        for word in self.request.query_params.get('search', '').split():
-            latin_word = old_latin_to_new(word)
-            queryset = queryset.filter(
-                models.Q(first_name__icontains=word) |
-                models.Q(last_name__icontains=word) |
-                models.Q(surname__icontains=word) |
-                models.Q(tabel_number__icontains=word) |
-                models.Q(position__icontains=word) |
-                models.Q(first_name_latin__icontains=latin_word) |
-                models.Q(last_name_latin__icontains=latin_word) |
-                models.Q(surname_latin__icontains=latin_word) |
-                models.Q(position_latin__icontains=latin_word)
-            )
-
-        tabel_number = self.request.query_params.get('tabel_number', '').strip()
-        if tabel_number:
-            queryset = queryset.filter(tabel_number__icontains=tabel_number)
-
-        # Телефон бўйича қидирув: Телефон 1 ёки Телефон 2 дан биронтасида киритилган рақамлар учраши керак.
-        # Рақамлар базада турлича сақланган («+998 90 123 45 67», «+998901234567», «901234567»), шунинг учун
-        # икки томон ҳам фақат рақамларга келтирилади: «90 123», «+998(90)123» ва «901234567» бир хил ишлайди.
-        phone = self.request.query_params.get('phone', '').strip()
-        if phone:
-            digits = re.sub(r'\D', '', phone)
-            if not digits:
-                return queryset.none()   # рақамсиз матн ҳеч кимга мос келмайди (рўйхатни жим тўлиқ қайтармаймиз)
-            queryset = queryset.annotate(
-                phone_1_digits=models.Func(models.F('phone_number_1'), models.Value(r'\D'), models.Value(''), models.Value('g'),
-                                           function='regexp_replace', output_field=models.CharField()),
-                phone_2_digits=models.Func(models.F('phone_number_2'), models.Value(r'\D'), models.Value(''), models.Value('g'),
-                                           function='regexp_replace', output_field=models.CharField()),
-            )
-            conditions = models.Q(phone_1_digits__contains=digits) | models.Q(phone_2_digits__contains=digits)
-            if digits.startswith('998') and len(digits) >= 5:
-                # «+998 90 123…» деб ёзилса, давлат кодисиз сақланган «90123…» ҳам топилади.
-                local = digits[3:]
-                conditions |= models.Q(phone_1_digits__startswith=local) | models.Q(phone_2_digits__startswith=local)
-            queryset = queryset.filter(conditions)
-
-        # Ёши бўйича: «30» — 30 ёшгача (30 ёш ҳам киради), яъни 31 ёшга ҳали тўлмаганлар.
-        # Туғилган санаси киритилмаган ходимларнинг ёши номаълум — улар чиқмайди.
-        max_age = self.request.query_params.get('max_age', '').strip()
-        if max_age:
-            # isdigit() эмас: у «²» ни ҳам рақам дейди-ю, int() йиқилади (500). Узунлик чегараси — жуда узун сон ҳам 500 бермаслиги учун.
-            if not re.fullmatch(r'[0-9]{1,9}', max_age):
-                return queryset.none()   # «abc», «-5», «30.5» — ҳеч кимга мос келмайди (рўйхатни жим тўлиқ қайтармаймиз)
-            queryset = queryset.filter(date_of_birth__gt=born_before_cutoff(int(max_age) + 1))
+        queryset = filter_employees(queryset, self.request.query_params)
 
         name = self.request.query_params.get('name', '').strip()
         if name:
@@ -405,18 +423,6 @@ class EmployeeListCreateTemplateView(generics.ListCreateAPIView):
             queryset = queryset.filter(is_active=True)
         elif status_filter == 'inactive':
             queryset = queryset.filter(is_active=False)
-
-        department_id = self.request.query_params.get('department_id')
-        if department_id:
-            queryset = queryset.filter(department_id=department_id)
-
-        section_id = self.request.query_params.get('section_id')
-        if section_id:
-            # Родительский отдел включает сотрудников всех своих вложенных отделов.
-            if str(section_id).isdigit():
-                queryset = queryset.filter(section_id__in=SectionIndex().subtree(int(section_id)))
-            else:
-                queryset = queryset.filter(section_id=section_id)
 
         return queryset
 

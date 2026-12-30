@@ -1,0 +1,314 @@
+{% extends 'base.html' %}
+{% load assets %}
+
+{# IMask — филтрдаги давр саналари учун. #}
+{% block extra_head %}<script src="{% asset 'vendor/imask/imask.min.js' %}" defer></script>{% endblock %}
+
+{% block title %}Ҳисобот - Ходимлар хизмати{% endblock %}
+
+{% block content %}
+<section class="space-y-4">
+    <h2 class="font-display text-2xl font-bold text-slate-900">Ҳисобот</h2>
+
+    {% include 'partials/unit_tree_filter.html' %}
+
+    <div class="flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3">
+        <i class="fas fa-magnifying-glass text-slate-400"></i>
+        <input id="globalSearchInput" type="text" placeholder="Исм, табель, лавозим ёки буйруқ рақами бўйича қидириш..."
+            autocomplete="off" autocapitalize="off" spellcheck="false"
+            class="w-full border-0 bg-transparent p-0 text-base text-slate-700 placeholder:text-slate-400 focus:outline-none">
+    </div>
+
+    <p class="text-xl font-medium text-slate-900">Ходимлар : <span id="reportCount" class="font-bold">—</span></p>
+
+    <div class="rounded-xl border border-slate-100 bg-white p-4 shadow-sm sm:p-5">
+        <div class="-mx-4 mb-4 flex flex-col gap-3 border-b border-slate-200 px-4 pb-4 sm:-mx-5 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
+            <label class="flex items-center gap-2 text-sm font-semibold text-slate-500">
+                Кўрсатиш:
+                <select id="pageSizeSelect" class="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700">
+                    <option value="10">10</option>
+                    <option value="20" selected>20</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                </select>
+            </label>
+            <div class="flex flex-wrap items-center justify-end gap-3">
+                <button id="filterToggleButton" type="button" onclick="toggleFilterPanel()"
+                    aria-expanded="false" aria-controls="filterPanel"
+                    class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-50">
+                    <i class="fas fa-filter text-[var(--primary)]"></i>
+                    Филтр
+                    <span id="filterBadge" class="hidden h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-[var(--primary)] px-1.5 text-xs font-bold text-white"></span>
+                    <i id="filterChevron" class="fas fa-chevron-down text-xs text-slate-400 transition-transform duration-200"></i>
+                </button>
+                <div id="paginationTop" class="flex flex-wrap items-center justify-end gap-2"></div>
+            </div>
+        </div>
+
+        {# Ёпиқ вақтда ичидаги майдонлар Tab билан танланмаслиги учун inert қўйилган (ходимлар рўйхатидаги каби). #}
+        <div id="filterPanel" inert aria-hidden="true" class="grid grid-rows-[0fr] transition-[grid-template-rows] duration-200 ease-out">
+            <div class="overflow-hidden">
+                <div class="mb-4 flex flex-wrap items-start gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
+                    <label class="block w-full text-sm font-semibold text-slate-500 sm:w-52">
+                        Табель рақами
+                        <span class="mt-1.5 flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 focus-within:border-[var(--primary)]">
+                            <i class="fas fa-magnifying-glass text-xs text-slate-400"></i>
+                            <input id="tabelFilter" type="text" placeholder="Табель рақами" autocomplete="off" autocapitalize="off" spellcheck="false"
+                                class="w-full min-w-0 border-0 bg-transparent p-0 text-sm font-semibold text-slate-700 placeholder:font-normal placeholder:text-slate-400 focus:outline-none">
+                        </span>
+                    </label>
+                    <label class="block w-full text-sm font-semibold text-slate-500 sm:w-52">
+                        Ҳолати
+                        <select id="statusFilter" class="mt-1.5 block w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700">
+                            <option value="dismissed" selected>Ишдан бўшатилган</option>
+                            <option value="active">Фаол</option>
+                            <option value="inactive">Фаол эмас</option>
+                            <option value="all">Барчаси</option>
+                        </select>
+                    </label>
+                    <label class="block w-full text-sm font-semibold text-slate-500 sm:w-52">
+                        Телефон рақами
+                        <span class="mt-1.5 flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 focus-within:border-[var(--primary)]">
+                            <i class="fas fa-phone text-xs text-slate-400"></i>
+                            <input id="phoneFilter" type="tel" inputmode="tel" placeholder="Телефон рақами" autocomplete="off" spellcheck="false"
+                                class="w-full min-w-0 border-0 bg-transparent p-0 text-sm font-semibold text-slate-700 placeholder:font-normal placeholder:text-slate-400 focus:outline-none">
+                        </span>
+                    </label>
+                    <label class="block w-full text-sm font-semibold text-slate-500 sm:w-44">
+                        Ёши
+                        <span class="mt-1.5 flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 focus-within:border-[var(--primary)]">
+                            <i class="fas fa-cake-candles text-xs text-slate-400"></i>
+                            <input id="ageFilter" type="number" min="1" max="150" step="1" inputmode="numeric" placeholder="30" autocomplete="off"
+                                class="w-full min-w-0 border-0 bg-transparent p-0 text-sm font-semibold text-slate-700 placeholder:font-normal placeholder:text-slate-400 focus:outline-none">
+                            <span class="shrink-0 text-xs font-semibold text-slate-400">ёшгача</span>
+                        </span>
+                    </label>
+                    <div class="w-full sm:ml-auto sm:w-auto">
+                        <div class="flex flex-wrap gap-4">
+                            {% for id, label in period_fields %}
+                            <div class="w-full sm:w-44">
+                                <label for="{{ id }}" class="block text-sm font-semibold text-slate-500">{{ label }}</label>
+                                <div class="relative mt-1.5">
+                                    <input id="{{ id }}" type="text" placeholder="кк/оо/йййй" inputmode="numeric" autocomplete="off"
+                                        class="w-full rounded-md border border-slate-200 bg-white py-2 pl-3 pr-10 text-sm font-semibold text-slate-700 placeholder:font-normal placeholder:text-slate-400 focus:border-[var(--primary)] focus:outline-none">
+                                    <input id="{{ id }}Picker" type="date" min="1950-01-01" tabindex="-1" aria-hidden="true" class="pointer-events-none absolute inset-y-0 right-0 h-full w-10" style="opacity: 0" onchange="applyPeriodCalendar('{{ id }}')">
+                                    <button type="button" onclick="openPeriodCalendar('{{ id }}')" class="absolute inset-y-0 right-0 w-10 text-slate-400 hover:text-slate-700" title="Календарь" aria-label="Календарь">
+                                        <i class="fas fa-calendar-alt"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        <p id="periodHint" class="mt-1.5 text-xs font-semibold text-slate-400"></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto overflow-y-hidden">
+            <table class="min-w-full border-separate border-spacing-0">
+                <thead>
+                    <tr class="text-left text-sm font-bold text-slate-900">
+                        <th class="border-b border-slate-200 px-4 py-4">№</th>
+                        <th class="border-b border-slate-200 px-4 py-4">Ходим</th>
+                        <th class="border-b border-slate-200 px-4 py-4">Цех ва бўлим</th>
+                        <th class="border-b border-slate-200 px-4 py-4">Лавозим</th>
+                        <th class="border-b border-slate-200 px-4 py-4">Ишга қабул қилинган</th>
+                        <th class="border-b border-slate-200 px-4 py-4">Ишдан бўшатилган</th>
+                        <th class="border-b border-slate-200 px-4 py-4">Буйруқ</th>
+                    </tr>
+                </thead>
+                <tbody id="reportTableBody"></tbody>
+            </table>
+        </div>
+        <p id="reportMessage" class="px-6 py-12 text-center text-sm font-semibold text-slate-500">Юкланмоқда...</p>
+        <div id="pagination" class="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"></div>
+    </div>
+</section>
+
+{% include 'partials/employee_table_script.html' %}
+<script>
+    const PERIOD_IDS = ['dateFromFilter', 'dateToFilter'];
+    // Давр қайси сана бўйича олинади — «Ҳолати» га боғлиқ (report_views.EmployeeReportTemplateView).
+    const PERIOD_HINTS = {
+        dismissed: 'Ишдан бўшатилган сана бўйича',
+        active: 'Ишга қабул қилинган сана бўйича',
+        inactive: 'Ишга қабул қилинган сана бўйича',
+        all: 'Қабул қилинган ёки бўшатилган сана бўйича',
+    };
+    const periodMasks = {};
+    let reportTimer = null;
+    let reportRequest = 0;
+
+    // кк/оо/йййй → {iso, wrong}: чала сана филтрга қўшилмайди, тўлиқ ёзилган, лекин йўқ сана (31/02/2026) — хато.
+    function periodDate(id) {
+        const [day, month, year] = document.getElementById(id).value.split('/');
+        if (!/^\d{4}$/.test(year || '')) {
+            return { iso: '', wrong: false };
+        }
+        const iso = `${year}-${month}-${day}`;
+        const parsed = new Date(`${iso}T00:00:00Z`);
+        const real = Number(year) >= 1950 && !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(iso);
+        return { iso: real ? iso : '', wrong: !real };
+    }
+
+    // Нотўғри сана билан сўров юборилмайди: акс ҳолда жадвал бу филтрсиз чиқиб, чалғитарди.
+    function periodProblem() {
+        const [from, to] = PERIOD_IDS.map(periodDate);
+        if (from.wrong || to.wrong) {
+            return 'Сана нотўғри: кк/оо/йййй кўринишида киритинг.';
+        }
+        return from.iso && to.iso && from.iso > to.iso ? '«Санадан» «Санагача» дан кейин бўлиши мумкин эмас.' : '';
+    }
+
+    function reportParams(page) {
+        const params = new URLSearchParams({ page: String(page), page_size: String(pageSize), status: document.getElementById('statusFilter').value });
+        Object.entries({
+            search: 'globalSearchInput', department_id: 'filterDepartment', section_id: 'filterSection',
+            tabel_number: 'tabelFilter', phone: 'phoneFilter', max_age: 'ageFilter',
+        }).forEach(([name, id]) => {
+            const value = document.getElementById(id).value.trim();
+            if (value) params.set(name, value);
+        });
+        ['date_from', 'date_to'].forEach((name, index) => {
+            const { iso } = periodDate(PERIOD_IDS[index]);
+            if (iso) params.set(name, iso);
+        });
+        return params;
+    }
+
+    function syncReportFilters() {
+        const status = document.getElementById('statusFilter').value;
+        const count = ['tabelFilter', 'phoneFilter', 'ageFilter'].filter(id => document.getElementById(id).value.trim()).length
+            + PERIOD_IDS.filter(id => periodDate(id).iso).length + (status !== 'dismissed' ? 1 : 0);
+        const badge = document.getElementById('filterBadge');
+        badge.textContent = String(count);
+        badge.classList.toggle('hidden', count === 0);
+        badge.classList.toggle('inline-flex', count > 0);
+
+        const problem = periodProblem();
+        const hint = document.getElementById('periodHint');
+        hint.textContent = problem || PERIOD_HINTS[status];
+        hint.classList.toggle('text-red-500', Boolean(problem));
+        hint.classList.toggle('text-slate-400', !problem);
+    }
+
+    function reportRow(item, index) {
+        const cell = 'border-b border-slate-100 px-4 py-3 text-sm text-slate-700';
+        const photo = item.photo
+            ? `<img src="${escapeHtml(item.photo)}" alt="" loading="lazy" decoding="async" class="h-10 w-10 shrink-0 rounded-lg object-cover">`
+            : '<span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-400"><i class="fas fa-user"></i></span>';
+        const order = item.is_dismissed
+            ? `<span class="block" data-no-translit>№ ${escapeHtml(item.order_number)}</span>
+               <span class="block whitespace-nowrap text-xs text-slate-500">${escapeHtml(item.order_date)}</span>`
+            : '—';
+        return `
+            <tr class="hover:bg-slate-50">
+                <td class="${cell} font-semibold text-slate-500">${(currentPage - 1) * pageSize + index + 1}</td>
+                <td class="${cell}">
+                    <a href="/${item.is_dismissed ? 'archive' : 'employees'}/${encodeURIComponent(item.slug)}/" class="flex items-center gap-3">
+                        ${photo}
+                        <span>
+                            <span class="block text-sm font-bold text-slate-900 hover:underline">${escapeHtml(item.full_name)}</span>
+                            <span class="block text-xs text-slate-500">${escapeHtml(item.tabel_number)}</span>
+                        </span>
+                    </a>
+                </td>
+                <td class="${cell}">
+                    <span class="block">${escapeHtml(item.department_name) || '—'}</span>
+                    <span class="block text-xs text-slate-500">${escapeHtml(item.section_name)}</span>
+                </td>
+                <td class="${cell}">${escapeHtml(item.position) || '—'}</td>
+                <td class="${cell} whitespace-nowrap">${escapeHtml(item.date_of_employment) || '—'}</td>
+                <td class="${cell} whitespace-nowrap">${escapeHtml(item.dismissal_date) || '—'}</td>
+                <td class="${cell}">${order}</td>
+            </tr>`;
+    }
+
+    function renderReport(rows, count, page, emptyMessage) {
+        totalEmployees = count;
+        totalPages = Math.max(1, Math.ceil(count / pageSize));
+        currentPage = Math.min(Math.max(1, page), totalPages);
+        filteredEmployees = rows;
+        document.getElementById('reportTableBody').innerHTML = rows.map(reportRow).join('');
+        document.getElementById('reportCount').textContent = count;
+        const message = document.getElementById('reportMessage');
+        message.textContent = emptyMessage;
+        message.classList.toggle('hidden', rows.length > 0);
+        renderPagination();
+    }
+
+    async function loadEmployees(page = 1) {
+        window.clearTimeout(reportTimer);
+        const request = ++reportRequest;   // ёзиш пайтида сўровлар кетма-кет кетади: фақат охиргисининг жавоби кўрсатилади
+        syncReportFilters();
+        const problem = periodProblem();
+        if (problem) {
+            renderReport([], 0, 1, problem);
+            return;
+        }
+        try {
+            const payload = await apiRequest(`/template/report/?${reportParams(page)}`);
+            if (request === reportRequest) {
+                renderReport(payload.results, payload.count, page, 'Танланган шартлар бўйича ҳеч ким топилмади.');
+            }
+        } catch (error) {
+            if (request === reportRequest) {
+                renderReport([], 0, 1, 'Ҳисобот юкланмади. Саҳифани янгиланг.');
+            }
+        }
+    }
+
+    function scheduleReport() {
+        syncReportFilters();
+        window.clearTimeout(reportTimer);
+        reportTimer = window.setTimeout(() => loadEmployees(1), 300);
+    }
+
+    // Календарь — браузерники (type="date"): кўринмас майдон матнли майдон билан қиймат алмашади.
+    function openPeriodCalendar(id) {
+        const picker = document.getElementById(`${id}Picker`);
+        picker.value = periodDate(id).iso;
+        if (picker.showPicker) {
+            picker.showPicker();
+        } else {
+            picker.focus();
+        }
+    }
+
+    function applyPeriodCalendar(id) {
+        periodMasks[id].value = document.getElementById(`${id}Picker`).value.split('-').reverse().join('/');
+        loadEmployees(1);
+    }
+
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            closeTreeFilterDropdown();
+        }
+    });
+
+    document.addEventListener('DOMContentLoaded', async () => {
+        PERIOD_IDS.forEach(id => {
+            periodMasks[id] = IMask(document.getElementById(id), { mask: '00/00/0000' });
+        });
+        ['globalSearchInput', 'tabelFilter', 'phoneFilter', 'ageFilter', ...PERIOD_IDS].forEach(id => {
+            const input = document.getElementById(id);
+            input.addEventListener('input', scheduleReport);
+            input.addEventListener('keydown', event => {
+                if (event.key === 'Enter') {
+                    loadEmployees(1);
+                }
+            });
+        });
+        document.getElementById('statusFilter').addEventListener('change', () => loadEmployees(1));
+        const pageSizeSelect = document.getElementById('pageSizeSelect');
+        pageSize = Number(pageSizeSelect.value) || 20;   // «орқага» қайтганда браузер аввалги танловни тиклайди
+        pageSizeSelect.addEventListener('change', () => {
+            pageSize = Number(pageSizeSelect.value) || 20;
+            loadEmployees(1);
+        });
+        // Цехлар рўйхати юкланмаса ҳам, ҳисобот чиқаверади.
+        await Promise.all([loadDirectoryData().catch(() => {}), loadEmployees(1)]);
+    });
+</script>
+{% endblock %}

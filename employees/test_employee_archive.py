@@ -1,10 +1,12 @@
-"""«Меҳнат шартномасини бекор қилиш» ва «Архив» (2026-12-29): ходим барча маълумоти билан архивга ўтади."""
+"""«Меҳнат шартномасини бекор қилиш» ва «Ҳисобот» (2026-12-30; олдин «Архив»): ходим барча маълумоти билан архивга ўтади."""
 from datetime import date
 from io import BytesIO
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -15,7 +17,7 @@ from .models import (
 from .staff import collect_staff_stats
 from .test_staff import StaffTestCase
 
-ARCHIVE_API = '/api/template/archive/'
+REPORT_API = '/api/template/report/'
 
 
 class ArchiveTestCase(StaffTestCase):
@@ -154,7 +156,8 @@ class ArchiveIsReadOnlyTests(ArchiveTestCase):
 
     def test_an_employee_deleted_by_tb_is_not_archived_and_still_syncs(self):
         self.client.patch(f'/api/employees/{self.employee.slug}/', {'is_deleted': True}, format='json')
-        self.assertEqual(self.client.get(ARCHIVE_API).json()['count'], 0)
+        self.assertEqual(self.client.get(REPORT_API).json()['count'], 0)
+        self.assertEqual(self.client.get(REPORT_API, {'status': 'all'}).json()['count'], 0)
 
         response = self.client.post('/api/employees/upsert/', {'tabel_number': self.employee.tabel_number, 'is_deleted': 'false'}, format='multipart')
 
@@ -183,20 +186,101 @@ class ArchiveIsReadOnlyTests(ArchiveTestCase):
         self.assertTrue(EmployeeDocument.objects.filter(pk=document.pk).exists())
 
 
+class ReportTests(ArchiveTestCase):
+    """«Ҳисобот»: рўйхатдаги филтрлар + «Ҳолати» + давр (date_from/date_to, иккала кун ҳам киради)."""
+
+    def setUp(self):
+        super().setUp()
+        self.gone = self.employee
+        self.gone.date_of_employment = date(2020, 3, 1)
+        self.gone.date_of_birth = date(1990, 1, 1)
+        self.gone.save()
+        self.gone_late = self.make_employee('Слесарь', self.other_department, date_of_employment=date(2021, 5, 5))
+        self.dismiss()
+        self.dismiss(self.gone_late, dismissal_date='25/12/2026', order_number='300')
+        self.working = self.make_employee('Токарь', self.department, self.section, date_of_employment=date(2026, 12, 20))
+        self.inactive = self.make_employee('Токарь', self.department, is_active=False)
+
+    def found(self, **params):
+        response = self.client.get(REPORT_API, params)
+        self.assertEqual(response.status_code, 200, response.content)
+        return [row['tabel_number'] for row in response.json()['results']]
+
+    def tabels(self, *employees):
+        return [employee.tabel_number for employee in employees]
+
+    def test_status(self):
+        self.assertEqual(self.found(), self.tabels(self.gone_late, self.gone))   # сукут — ишдан бўшатилганлар
+        self.assertEqual(self.found(status='active'), self.tabels(self.working))
+        self.assertEqual(self.found(status='inactive'), self.tabels(self.inactive))
+        self.assertEqual(self.found(status='all'), self.tabels(self.gone_late, self.gone, self.working, self.inactive))
+        self.assertEqual(self.client.get(REPORT_API, {'status': 'x'}).status_code, 400)
+
+    def test_period_uses_the_date_of_the_chosen_status(self):
+        self.assertEqual(self.found(date_from='20/12/2026', date_to='20/12/2026'), self.tabels(self.gone))
+        self.assertEqual(self.found(date_from='21/12/2026'), self.tabels(self.gone_late))
+        self.assertEqual(self.found(date_to='2026-12-24', date_from=''), self.tabels(self.gone))
+        self.assertEqual(self.found(date_from='01/01/2020', date_to='31/12/2021'), [])   # бўшатилган сана, қабул қилинган эмас
+        self.assertEqual(self.found(status='active', date_from='20/12/2026', date_to='20/12/2026'), self.tabels(self.working))
+        self.assertEqual(self.found(status='active', date_to='19/12/2026'), [])
+        self.assertEqual(self.found(status='inactive', date_from='01/01/2000'), [])   # қабул қилинган санаси йўқ
+        # «Барчаси»: шу даврда қабул қилинган ёки бўшатилганлар
+        self.assertEqual(self.found(status='all', date_from='20/12/2026', date_to='20/12/2026'), self.tabels(self.gone, self.working))
+        self.assertEqual(self.found(status='all', date_from='01/03/2020', date_to='01/03/2020'), self.tabels(self.gone))
+        for wrong in ('31/02/2026', 'abc'):
+            self.assertEqual(self.client.get(REPORT_API, {'date_from': wrong}).status_code, 400)
+
+    def test_the_list_filters_work_here_too(self):
+        self.assertEqual(self.found(department_id=self.department.pk), self.tabels(self.gone))
+        self.assertEqual(self.found(section_id=self.section.pk, status='all'), self.tabels(self.gone, self.working))
+        self.assertEqual(self.found(tabel_number=self.gone_late.tabel_number), self.tabels(self.gone_late))
+        self.assertEqual(self.found(max_age='40'), self.tabels(self.gone))
+        self.assertEqual(self.found(phone='90 111'), self.tabels(self.gone))
+        self.assertEqual(self.found(search='слесарь', date_to='24/12/2026'), [])
+
+    def test_a_row_shows_both_dates_and_the_order(self):
+        rows = {row['tabel_number']: row for row in self.client.get(REPORT_API, {'status': 'all'}).json()['results']}
+        gone, working = rows[self.gone.tabel_number], rows[self.working.tabel_number]
+
+        self.assertEqual((gone['is_dismissed'], gone['date_of_employment'], gone['dismissal_date'], gone['order_number'], gone['section_name']),
+                         (True, '01/03/2020', '20/12/2026', '245-к', 'Юридик бўлим'))
+        self.assertEqual((working['is_dismissed'], working['date_of_employment'], working['dismissal_date'], working['department_name'], working['section_name']),
+                         (False, '20/12/2026', '', '1 цех', 'Юридик бўлим'))
+
+    def test_the_number_of_queries_does_not_grow(self):
+        with CaptureQueriesContext(connection) as before:
+            self.found(status='all')
+        for _ in range(3):
+            self.make_employee('Токарь', self.department, self.section)
+        with CaptureQueriesContext(connection) as after:
+            self.found(status='all')
+        self.assertEqual(len(after), len(before))
+
+    def test_the_page_and_the_old_address(self):
+        page = self.web.get('/report/').content.decode()
+
+        for control in ('id="treeFilterControl"', 'id="globalSearchInput"', 'id="filterToggleButton"', 'id="tabelFilter"', 'id="statusFilter"',
+                        'id="phoneFilter"', 'id="ageFilter"', 'id="dateFromFilter"', 'id="dateToFilter"', 'id="paginationTop"', 'imask.min.js'):
+            self.assertIn(control, page)
+        self.assertRegex(page, r'<a href="/report/" class="sidebar-link active">\s*<i [^>]*></i>\s*<span>Ҳисобот</span>')
+        self.assertNotIn('Архив', page)
+        self.assertEqual(self.web.get('/archive/')['Location'], '/report/')
+
+
 class ArchivePageTests(ArchiveTestCase):
     def test_the_list_newest_first_and_search(self):
         second = self.make_employee('Слесарь', self.other_department, last_name_latin='Karimov')
         self.dismiss()
         self.dismiss(second, dismissal_date='25/12/2026', order_number='300')
 
-        rows = self.client.get(ARCHIVE_API).json()['results']
+        rows = self.client.get(REPORT_API).json()['results']
         self.assertEqual([row['tabel_number'] for row in rows], [second.tabel_number, self.employee.tabel_number])
         self.assertEqual(
             (rows[1]['dismissal_date'], rows[1]['order_number'], rows[1]['order_date'], rows[1]['department_name'], rows[1]['position']),
             ('20/12/2026', '245-к', '19/12/2026', '1 цех', 'Токарь'),
         )
         for search, found in (('245', self.employee), ('токарь 1 цех', self.employee), ('karimov', second), ('Familiya2', second)):
-            rows = self.client.get(ARCHIVE_API, {'search': search}).json()['results']
+            rows = self.client.get(REPORT_API, {'search': search}).json()['results']
             self.assertEqual([row['tabel_number'] for row in rows], [found.tabel_number], search)
 
     def test_the_card_shows_everything_even_after_the_department_is_gone(self):
@@ -217,13 +301,13 @@ class ArchivePageTests(ArchiveTestCase):
         self.dismiss()
         worker = Client(HTTP_HOST='192.168.101.6')
         worker.force_login(self.regular)
-        for path in ('/archive/', f'/archive/{self.employee.slug}/'):
+        for path in ('/report/', f'/archive/{self.employee.slug}/'):
             self.assertEqual(worker.get(path).status_code, 302)
             self.assertIn('/login/', Client(HTTP_HOST='192.168.101.6').get(path)['Location'])
         api = APIClient()
         api.force_authenticate(self.regular)
-        self.assertEqual(api.get(ARCHIVE_API).status_code, 403)
-        self.assertEqual(self.web.get('/archive/').status_code, 200)
+        self.assertEqual(api.get(REPORT_API).status_code, 403)
+        self.assertEqual(self.web.get('/report/').status_code, 200)
         self.assertEqual(self.web.get(f'/archive/{self.make_employee("X").slug}/').status_code, 404)
 
     def test_the_list_trash_button_opens_the_same_modal(self):
@@ -242,4 +326,4 @@ class ArchivePageTests(ArchiveTestCase):
         self.assertIn('id="openDismissModalButton"', edit)
         self.assertIn('id="dismissModal"', edit)
         self.assertNotIn('id="openDismissModalButton"', view)
-        self.assertIn('<a href="/archive/"', view)   # менюдаги «Архив»
+        self.assertIn('<a href="/report/"', view)   # менюдаги «Ҳисобот»

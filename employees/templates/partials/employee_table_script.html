@@ -1,0 +1,335 @@
+{# «Ходимлар рўйхати» ва «Ҳисобот» учун умумий код: дарахт-филтр, «Филтр» панели, саҳифалаш. Саҳифанинг ўзида loadEmployees(page) бўлиши керак. #}
+<script>
+    let employeesCache = [];
+    let filteredEmployees = [];
+    let departmentsCache = [];
+    let sectionsCache = [];
+    let expandedTreeNodeKeys = new Set();   // «d47» — цех, «s100» — бўлим
+    let treeRootExpanded = true;
+    let currentPage = 1;
+    let pageSize = 20;
+    let totalEmployees = 0;
+    let totalPages = 1;
+
+    function escapeHtml(value) {
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function getTreeFilterElements() {
+        return {
+            control: document.getElementById('treeFilterControl'),
+            menu: document.getElementById('treeFilterMenu'),
+            search: document.getElementById('treeFilterSearch'),
+            buttonText: document.getElementById('treeFilterButtonText'),
+            buttonChevron: document.getElementById('treeFilterButtonChevron'),
+            tree: document.getElementById('treeFilterTree'),
+        };
+    }
+
+    function toggleTreeFilterDropdown(forceOpen) {
+        const { menu, search, buttonChevron } = getTreeFilterElements();
+        const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : menu.classList.contains('hidden');
+
+        if (shouldOpen) {
+            menu.classList.remove('hidden');
+            buttonChevron.classList.add('rotate-180');
+            selectedTreeAncestorKeys().forEach(key => expandedTreeNodeKeys.add(key));
+            renderTreeFilterOptions();
+            window.setTimeout(() => search.focus(), 0);
+            return;
+        }
+
+        closeTreeFilterDropdown();
+    }
+
+    function closeTreeFilterDropdown() {
+        const { menu, buttonChevron } = getTreeFilterElements();
+        menu.classList.add('hidden');
+        buttonChevron.classList.remove('rotate-180');
+    }
+
+    function resolveDepartmentById(departmentId) {
+        return departmentsCache.find(item => String(item.id) === String(departmentId)) || null;
+    }
+
+    function resolveSectionById(sectionId) {
+        return sectionsCache.find(item => String(item.id) === String(sectionId)) || null;
+    }
+
+    function syncTreeFilterButtonState() {
+        const { buttonText } = getTreeFilterElements();
+        const departmentId = document.getElementById('filterDepartment').value;
+        const sectionId = document.getElementById('filterSection').value;
+        const department = resolveDepartmentById(departmentId);
+        const section = resolveSectionById(sectionId);
+
+        if (section) {
+            buttonText.textContent = `${department?.name || 'Цех'} / ${section.path || section.name}`;
+        } else if (department) {
+            buttonText.textContent = department.name;
+        } else {
+            buttonText.textContent = 'Барча цех ва бўлимлар';
+        }
+
+        // Танлов бор бўлса, қутида HRM даги каби «×» кўринади.
+        const clearButton = document.getElementById('treeFilterClear');
+        const hasSelection = Boolean(departmentId || sectionId);
+        clearButton.classList.toggle('hidden', !hasSelection);
+        clearButton.classList.toggle('flex', hasSelection);
+    }
+
+    // Танланган бўлимгача бўлган цех ва юқори бўлимлар (дарахт очилганда кўриниб туриши учун).
+    function selectedTreeAncestorKeys() {
+        const keys = new Set();
+        const departmentId = document.getElementById('filterDepartment').value;
+        if (departmentId) {
+            keys.add(`d${departmentId}`);
+        }
+        const seen = new Set();
+        let current = resolveSectionById(document.getElementById('filterSection').value);
+        while (current && current.parent_id && !seen.has(current.id)) {
+            seen.add(current.id);
+            keys.add(`s${current.parent_id}`);
+            current = resolveSectionById(current.parent_id);
+        }
+        return keys;
+    }
+
+    function toggleTreeNode(key) {
+        if (key === 'root') {
+            treeRootExpanded = !treeRootExpanded;
+        } else if (expandedTreeNodeKeys.has(key)) {
+            expandedTreeNodeKeys.delete(key);
+        } else {
+            expandedTreeNodeKeys.add(key);
+        }
+        renderTreeFilterOptions();
+    }
+
+    function applyTreeFilterSelection(departmentId = '', sectionId = '') {
+        const filterDepartment = document.getElementById('filterDepartment');
+        const filterSection = document.getElementById('filterSection');
+        const normalizedDepartmentId = String(departmentId || '');
+        const normalizedSectionId = String(sectionId || '');
+
+        filterDepartment.value = normalizedDepartmentId;
+        populateSectionFilterOptions(normalizedDepartmentId);
+        filterSection.value = normalizedSectionId;
+        syncTreeFilterButtonState();
+        renderTreeFilterOptions();
+        closeTreeFilterDropdown();
+        loadEmployees(1);
+    }
+
+    function clearTreeFilterSelection() {
+        const filterDepartment = document.getElementById('filterDepartment');
+        const filterSection = document.getElementById('filterSection');
+        const { search } = getTreeFilterElements();
+
+        filterDepartment.value = '';
+        populateSectionFilterOptions('');
+        filterSection.value = '';
+        search.value = '';
+        syncTreeFilterButtonState();
+        renderTreeFilterOptions();
+        closeTreeFilterDropdown();
+        loadEmployees(1);
+    }
+
+    // «ID» бўйича тартиб: аввал рақамли ID лар (1, 2, 10), кейин матнлилар, охирида ID сизлар (сервердаги қоида билан бир хил).
+    function compareSectionsById(a, b) {
+        const rank = (section) => /^[0-9]{1,15}$/.test(section.code || '') ? 0 : (section.code ? 1 : 2);
+        return rank(a) - rank(b)
+            || (rank(a) === 0 ? Number(a.code) - Number(b.code) : 0)
+            || String(a.code || '').localeCompare(String(b.code || ''))
+            || String(a.name || '').localeCompare(String(b.name || ''));
+    }
+
+    // Цех → бўлим → ички бўлим (ота-бўлим ichida).
+    function buildTreeFilterData() {
+        const childrenOf = new Map();
+        sectionsCache.forEach(section => {
+            const departmentId = String(section.department?.id || section.department_id || '');
+            const key = `${departmentId}:${section.parent_id || ''}`;
+            if (!childrenOf.has(key)) {
+                childrenOf.set(key, []);
+            }
+            childrenOf.get(key).push(section);
+        });
+        childrenOf.forEach(list => list.sort(compareSectionsById));
+
+        const sectionNode = (section, departmentId) => ({
+            key: `s${section.id}`,
+            departmentId,
+            sectionId: String(section.id),
+            name: section.name,
+            children: (childrenOf.get(`${departmentId}:${section.id}`) || []).map(child => sectionNode(child, departmentId)),
+        });
+
+        return departmentsCache.map(department => {
+            const departmentId = String(department.id);
+            return {
+                key: `d${departmentId}`,
+                departmentId,
+                sectionId: '',
+                name: department.name,
+                children: (childrenOf.get(`${departmentId}:`) || []).map(section => sectionNode(section, departmentId)),
+            };
+        });
+    }
+
+    // HRM даги каби дарахт: учбурчак билан очилади/ёпилади, танланган сатр яшил, чуқурлик бўйича сурилади.
+    function renderTreeFilterOptions() {
+        const { tree, search } = getTreeFilterElements();
+        const selectedDepartmentId = document.getElementById('filterDepartment').value;
+        const selectedSectionId = document.getElementById('filterSection').value;
+        const searchValue = String(search?.value || '').trim().toLowerCase();
+
+        // Қидирувда тугун ўзи ёки авлодларидан бири мос келса кўринади; мос келган тугуннинг барча авлодлари кўрсатилади.
+        const prune = (node, ancestorMatched) => {
+            // Лотин тилида кўринган ном (Latin.text) бўйича ҳам: «Sex» деб ёзилса «Цех» топилади.
+            const matched = ancestorMatched || [node.name, window.Latin?.text(node.name)].some(name => String(name || '').toLowerCase().includes(searchValue));
+            const children = node.children.map(child => prune(child, matched)).filter(Boolean);
+            return !searchValue || matched || children.length ? { ...node, children } : null;
+        };
+
+        let nodes = buildTreeFilterData();
+        if (searchValue) {
+            nodes = nodes.map(node => prune(node, false)).filter(Boolean);
+            if (!nodes.length) {
+                tree.innerHTML = '<div class="rounded-md border border-dashed border-slate-200 px-3 py-4 text-center text-xs font-semibold text-slate-500">Ҳеч нарса топилмади.</div>';
+                return;
+            }
+        }
+
+        const caret = (expanded, key) => `<button type="button" onclick="toggleTreeNode('${key}')" class="flex h-7 w-6 shrink-0 items-center justify-center text-slate-500 hover:text-slate-900" aria-label="${expanded ? 'Ёпиш' : 'Очиш'}"><i class="fas ${expanded ? 'fa-caret-down' : 'fa-caret-right'}"></i></button>`;
+        const spacer = '<span class="inline-block h-7 w-6 shrink-0"></span>';
+        const rowHtml = (depth, selected, toggle, department, section, label) => `
+            <div class="tree-filter-row flex items-center rounded-md ${selected ? 'bg-emerald-50 font-semibold text-emerald-800' : 'text-slate-700 hover:bg-slate-100'}" style="padding-left: ${depth * 24 + 6}px">
+                ${toggle}
+                <button type="button" onclick="applyTreeFilterSelection('${department}', '${section}')" class="min-w-0 flex-1 truncate py-1.5 pr-3 text-left text-sm">${escapeHtml(label)}</button>
+            </div>`;
+
+        const renderNode = (node, depth) => {
+            const hasChildren = node.children.length > 0;
+            const expanded = Boolean(searchValue) || expandedTreeNodeKeys.has(node.key);
+            const selected = node.sectionId
+                ? selectedSectionId === node.sectionId
+                : selectedDepartmentId === node.departmentId && !selectedSectionId;
+            return rowHtml(depth, selected, hasChildren ? caret(expanded, node.key) : spacer, node.departmentId, node.sectionId, node.name)
+                + (hasChildren && expanded ? node.children.map(child => renderNode(child, depth + 1)).join('') : '');
+        };
+
+        const rootExpanded = Boolean(searchValue) || treeRootExpanded;
+        const rootSelected = !selectedDepartmentId && !selectedSectionId;
+        tree.innerHTML = rowHtml(0, rootSelected, caret(rootExpanded, 'root'), '', '', 'Барча цех ва бўлимлар')
+            + (rootExpanded ? nodes.map(node => renderNode(node, 1)).join('') : '');
+    }
+
+    document.addEventListener('click', function (event) {
+        const { control } = getTreeFilterElements();
+        // Дарахт қайта чизилганда босилган тугма DOM дан чиқиб кетади — бундай босишни ташқарига босиш деб ҳисобламаймиз.
+        if (control && event.target.isConnected && !control.contains(event.target)) {
+            closeTreeFilterDropdown();
+        }
+    });
+
+    async function loadDirectoryData() {
+        const [departments, sections] = await Promise.all([
+            apiRequest('/departments/'),
+            apiRequest('/sections/'),
+        ]);
+
+        departmentsCache = Array.isArray(departments) ? departments : [];
+        sectionsCache = Array.isArray(sections) ? sections : [];
+        expandedTreeNodeKeys = new Set();
+
+        populateDepartmentOptions();
+        populateSectionFilterOptions();
+        syncTreeFilterButtonState();
+        renderTreeFilterOptions();
+    }
+
+    function populateDepartmentOptions() {
+        const filterDepartment = document.getElementById('filterDepartment');
+
+        // Бир марта ёзилади: «innerHTML +=» ҳар қадамда бутун рўйхатни қайта ўқиб-ёзарди (юзлаб бўлимда — секундлаб).
+        filterDepartment.innerHTML = '<option value="">Барча цехлар</option>' + departmentsCache.map(department =>
+            `<option value="${escapeHtml(department.id)}">${escapeHtml(department.name)}</option>`
+        ).join('');
+    }
+
+    function populateSectionFilterOptions(selectedDepartmentId = '') {
+        const filterSection = document.getElementById('filterSection');
+        filterSection.innerHTML = '<option value="">Барча бўлимлар</option>' + sectionsCache.filter(section => {
+            if (!selectedDepartmentId) {
+                return true;
+            }
+            return String(section.department?.id || section.department_id || '') === String(selectedDepartmentId);
+        }).map(section =>
+            `<option value="${escapeHtml(section.id)}">${escapeHtml(section.path || section.name)}</option>`
+        ).join('');
+    }
+
+    // «Филтр» accordion: жадвал тепасида силлиқ очилади/ёпилади (grid-rows 0fr ↔ 1fr, баландлик ўлчанмайди).
+    function toggleFilterPanel(forceOpen) {
+        const panel = document.getElementById('filterPanel');
+        const button = document.getElementById('filterToggleButton');
+        const open = typeof forceOpen === 'boolean' ? forceOpen : button.getAttribute('aria-expanded') !== 'true';
+
+        panel.classList.toggle('grid-rows-[1fr]', open);
+        panel.classList.toggle('grid-rows-[0fr]', !open);
+        panel.toggleAttribute('inert', !open);          // ёпиқ вақтда ичидаги майдонлар Tab билан танланмайди
+        panel.setAttribute('aria-hidden', String(!open));
+        button.setAttribute('aria-expanded', String(open));
+        document.getElementById('filterChevron').classList.toggle('rotate-180', open);
+    }
+
+    // 1 … 4 5 [6] 7 8 … 149 — как в HRM: первая, последняя и окно вокруг текущей страницы.
+    function paginationItems() {
+        const pages = [...new Set([1, totalPages, ...[-2, -1, 0, 1, 2].map(shift => currentPage + shift)])]
+            .filter(page => page >= 1 && page <= totalPages)
+            .sort((a, b) => a - b);
+        const items = [];
+        pages.forEach((page, position) => {
+            const gap = position ? page - pages[position - 1] : 1;
+            if (gap === 2) items.push(page - 1);
+            if (gap > 2) items.push('…');
+            items.push(page);
+        });
+        return items;
+    }
+
+    function paginationButtons() {
+        const arrow = (target, icon, disabled) => `<button onclick="goToPage(${target})" class="flex h-9 w-14 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition hover:border-slate-300 disabled:cursor-not-allowed disabled:opacity-40" ${disabled ? 'disabled' : ''}><i class="fas ${icon} text-xs"></i></button>`;
+        const numbers = paginationItems().map(item => item === '…'
+            ? '<span class="px-1 text-sm font-semibold text-slate-400">…</span>'
+            : `<button onclick="goToPage(${item})" class="flex h-9 w-9 items-center justify-center rounded-full border text-sm font-semibold transition ${item === currentPage ? 'border-[var(--primary)] bg-[var(--primary)] text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-[var(--primary)]'}">${item}</button>`).join('');
+        return `${numbers}${arrow(Math.max(1, currentPage - 1), 'fa-angle-left', currentPage === 1)}${arrow(Math.min(totalPages, currentPage + 1), 'fa-angle-right', currentPage === totalPages)}`;
+    }
+
+    function renderPagination() {
+        if (currentPage > totalPages) {
+            currentPage = totalPages;
+        }
+
+        const start = totalEmployees ? ((currentPage - 1) * pageSize) + 1 : 0;
+        const end = filteredEmployees.length ? start + filteredEmployees.length - 1 : 0;
+        const buttons = totalPages > 1 ? paginationButtons() : '';
+
+        document.getElementById('paginationTop').innerHTML = buttons;
+        document.getElementById('pagination').innerHTML = `
+        <p class="text-sm font-semibold text-slate-500">Кўрсатилган: ${start}–${end} / ${totalEmployees}</p>
+        <div class="flex flex-wrap items-center justify-end gap-2">${buttons}</div>
+    `;
+    }
+
+    function goToPage(page) {
+        loadEmployees(page);
+    }
+</script>

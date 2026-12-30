@@ -1,0 +1,36 @@
+{# Цех/бўлим дарахт-филтри: ходимлар рўйхати ва «Ҳисобот». Коди — partials/employee_table_script.html. #}
+<div id="treeFilterControl" class="relative">
+    <div class="flex w-full items-center rounded-lg border border-slate-200 bg-white transition focus-within:border-emerald-400 hover:border-slate-300">
+        <button id="treeFilterButton" type="button" onclick="toggleTreeFilterDropdown()"
+            class="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-4 py-3.5 text-left text-base text-slate-800 focus:outline-none">
+            <i class="fas fa-sitemap text-slate-400"></i>
+            <span id="treeFilterButtonText" class="truncate">Барча цех ва бўлимлар</span>
+        </button>
+        <button id="treeFilterClear" type="button" onclick="clearTreeFilterSelection()" title="Тозалаш"
+            class="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:text-slate-700">
+            <i class="fas fa-circle-xmark"></i>
+        </button>
+        <button type="button" onclick="toggleTreeFilterDropdown()" tabindex="-1" aria-label="Цех ва бўлимлар рўйхати"
+            class="px-4 py-3.5 focus:outline-none">
+            <i id="treeFilterButtonChevron" class="fas fa-chevron-down text-xs text-slate-400 transition-transform"></i>
+        </button>
+    </div>
+
+    <div id="treeFilterMenu" class="absolute left-0 right-0 top-full z-30 mt-1 hidden rounded-lg border border-slate-200 bg-white shadow-xl">
+        <div class="border-b border-slate-100 p-2">
+            <div class="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2">
+                <i class="fas fa-magnifying-glass text-xs text-slate-400"></i>
+                <input id="treeFilterSearch" type="text" placeholder="Цех ёки бўлим бўйича қидириш..."
+                    oninput="renderTreeFilterOptions()"
+                    class="w-full border-0 bg-transparent p-0 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none">
+            </div>
+        </div>
+        <div id="treeFilterTree" class="max-h-[420px] overflow-y-auto p-2"></div>
+    </div>
+</div>
+
+{# Цех/бўлим танлови (юқоридаги дарахт-фильтр) шу яширин рўйхатларда сақланади; устунлар бўйича қидириш қатори йўқ. #}
+<div class="hidden" aria-hidden="true">
+    <select id="filterDepartment"><option value="">Барча цехлар</option></select>
+    <select id="filterSection"><option value="">Барча бўлимлар</option></select>
+</div>
