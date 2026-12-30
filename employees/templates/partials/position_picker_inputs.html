@@ -1,10 +1,9 @@
 {% comment %}
 «Лавозим»: танланган цех/бўлимнинг штат жадвалидан рўйхат (50%) + «шогирди» учун матн (50%). Мантиғи — position_picker_script.html.
-prefix — id лар боши; position, position_latin — штатсиз бўлимдаги матнли майдонлар қиймати («Св.шт.»; «Шогиртлар» да лотинчаси).
-Лотин тилида ходим формасида фақат лотинча матн бор; both_scripts=True — кириллчаси ҳам (ўтказишда у мажбурий).
+prefix — id лар боши. Пастдаги матнли майдонлар штатсиз бўлим учун («Св.шт.»; «Шогиртлар» да фақат лотинчаси).
 {% endcomment %}
 <div class="mb-2 flex h-8 items-center justify-between gap-3">
-    <label class="block text-sm font-bold text-slate-700" for="{{ prefix }}staff_position_id">{{ label|default:'Лавозим' }}</label>
+    <label class="block text-sm font-bold text-slate-700" for="{{ prefix }}staff_position_id">{{ label }}</label>
     {# Танланган цех/бўлимнинг штат жадвали янги ойнада очилади: киритилган маълумот йўқолмайди. #}
     <a id="{{ prefix }}openStaffPageButton" href="/staff/" target="_blank"
         class="inline-flex h-8 w-8 items-center justify-center rounded-full border border-blue-200 bg-blue-50 text-[var(--info)] transition hover:border-blue-300 hover:bg-blue-100"
@@ -15,7 +14,7 @@ prefix — id лар боши; position, position_latin — штатсиз бў�
 <div class="grid grid-cols-2 items-start gap-4">
     <div class="min-w-0">
         <select id="{{ prefix }}staff_position_id" class="table-filter staff-position-select">
-            <option value="">{% if prefix %}Лавозим танланмаган{% else %}Юкланмоқда...{% endif %}</option>
+            <option value="">Лавозим танланмаган</option>
         </select>
     </div>
     {# Шогирд: танланган лавозимдан кейинги матн («Иш юритувчи» + «шогирди»). Лавозим танлангандагина кўринади. #}
@@ -34,9 +33,7 @@ prefix — id лар боши; position, position_latin — штатсиз бў�
     <p id="{{ prefix }}staffPositionWarningText"></p>
     <a id="{{ prefix }}staffPositionWarningLink" href="/staff/" target="_blank" class="mt-1 inline-block text-xs font-bold text-[var(--info)] hover:underline">Штат саҳифасини очиш</a>
 </div>
-{% if not latin_edit or both_scripts %}
-<input type="text" id="{{ prefix }}position" value="{{ position|default_if_none:'' }}" class="table-filter hidden" autocomplete="off" aria-label="Лавозим">
-{% endif %}
+<input type="text" id="{{ prefix }}position" class="table-filter hidden" autocomplete="off" aria-label="Лавозим">
 {% if latin_edit %}
-<input type="text" id="{{ prefix }}position_latin" value="{{ position_latin|default_if_none:'' }}" placeholder="Лотин алифбосида" class="table-filter hidden" autocomplete="off" aria-label="Лавозим (лотин)">
+<input type="text" id="{{ prefix }}position_latin" placeholder="Лотин алифбосида" class="table-filter mt-2 hidden" autocomplete="off" aria-label="Лавозим (лотин)">
 {% endif %}

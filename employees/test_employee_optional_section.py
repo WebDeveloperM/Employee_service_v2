@@ -144,16 +144,6 @@ class EmployeeSectionIsOptionalTests(TestCase):
                     self.assertIn('extractApiErrorMessage(payload)', html)
                 self.assertNotIn('payload?.detail || payload?.message ||', html)
 
-    def test_edit_page_always_sends_the_section_so_that_an_empty_choice_clears_it(self):
-        web = Client(HTTP_HOST='192.168.101.6')
-        web.force_login(self.admin)
-        employee = Employee.objects.create(first_name='A', last_name='B', tabel_number='OPT-11', department=self.department)
-
-        html = web.get(f'/employees/{employee.slug}/edit/').content.decode()
-
-        self.assertIn("formData.append('section_id', sectionId);", html)
-        self.assertNotIn('if (sectionId) {', html)
-
     def test_create_page_does_not_pick_the_first_section_by_itself(self):
         web = Client(HTTP_HOST='192.168.101.6')
         web.force_login(self.admin)

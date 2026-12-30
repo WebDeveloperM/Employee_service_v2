@@ -35,7 +35,7 @@
                     </select>
                 </div>
             </div>
-            <div>{% include 'partials/position_picker_inputs.html' with prefix='transfer_' label='Янги лавозим' both_scripts=True position='' position_latin='' %}</div>
+            <div>{% include 'partials/position_picker_inputs.html' with prefix='transfer_' label='Янги лавозим' %}</div>
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                     <label class="mb-2 block text-sm font-bold text-slate-700" for="transfer_order_number">Буйруқ рақами</label>
@@ -64,14 +64,7 @@
 
     document.addEventListener('DOMContentLoaded', () => {
         attachDateInput('transfer_order_date', { pastOnly: true });
-        // Ҳозирги лавозим берилмайди: янгиси аниқ танлансин (карточкада у ўзи танланиб турарди).
-        transferPicker = createPositionPicker({
-            prefix: 'transfer_',
-            employee: { ...employeePosition, position: '', position_latin: '' },
-            latinEdit,
-            required: true,
-            ownPlaceProblem: 'Ходим ҳозир ҳам шу лавозимда ишлайди: бошқасини танланг.',
-        });
+        transferPicker = createPositionPicker({ prefix: 'transfer_', employee: employeePosition, latinEdit });
     });
 
     document.addEventListener('keydown', event => {
@@ -80,7 +73,7 @@
         }
     });
 
-    // Цех ва бўлимлар — саҳифадаги рўйхатдан: «+» билан ҳозир қўшилганлари ҳам чиқади.
+    // Цех ва бўлимлар — карточкадаги рўйхатдан.
     function openTransferModal() {
         const select = document.getElementById('transfer_department_id');
         const chosen = select.value;

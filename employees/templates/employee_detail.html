@@ -5,6 +5,7 @@
 {% block extra_head %}<script src="{% asset 'vendor/imask/imask.min.js' %}" defer></script>
 {% if page_mode == 'edit' %}
 <style>
+    #department_id, #section_id, #position { background: #f8fafc; color: #64748b; cursor: not-allowed; opacity: 1; }
     /* «Лавозим» рўйхатида «бўш иш ўрни йўқ» қизил. Оддий <select> да браузер option нинг фақат ҳаммасини бўяй олади —
        эски браузерда бутун қатор қизил; янгисида (appearance: base-select) фақат шу матн. */
     select.staff-position-select option.no-vacancy { color: #dc2626; }
@@ -232,17 +233,9 @@
 
                 <div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div>
-                        <div class="mb-2 flex items-center justify-between gap-3">
-                            <label class="block text-sm font-bold text-slate-700">Цех</label>
-                            {% if page_mode == 'edit' and not can_edit_sizes_only %}
-                            <button type="button" id="openDepartmentInlineModalButton" onclick="openInlineOrgModal('department')"
-                                class="inline-flex h-8 w-8 items-center justify-center rounded-full border border-blue-200 bg-blue-50 text-[var(--info)] transition hover:border-blue-300 hover:bg-blue-100"
-                                title="Цех қўшиш" aria-label="Цех қўшиш">
-                                <i class="fas fa-plus"></i>
-                            </button>
-                            {% endif %}
-                        </div>
-                        <select id="department_id" class="table-filter" onchange="refreshSectionOptions(); syncClotheSizeVisibility(); onReplacementDepartmentChange()" {% if page_mode == 'view' or can_edit_sizes_only %}disabled{% endif %}>
+                        <label class="mb-2 block text-sm font-bold text-slate-700">Цех</label>
+                        {# Цех, бўлим ва лавозим бу ерда ўзгартирилмайди ва сақлашда юборилмайди: фақат буйруқ билан, «Бошқа ишга ўтказиш» орқали. #}
+                        <select id="department_id" class="table-filter" disabled>
                             <option value="">Цехни танланг</option>
                             {% for department in departments %}
                             <option value="{{ department.id }}" data-boss-full-name="{{ department.boss_full_name|default_if_none:'' }}" data-sort-order="{{ department.sort_order }}" {% if employee.department_id == department.id %}selected{% endif %}>{{ department.name }}</option>
@@ -250,17 +243,8 @@
                         </select>
                     </div>
                     <div>
-                        <div class="mb-2 flex items-center justify-between gap-3">
-                            <label class="block text-sm font-bold text-slate-700">Бўлим</label>
-                            {% if page_mode == 'edit' and not can_edit_sizes_only %}
-                            <button type="button" id="openSectionInlineModalButton" onclick="openInlineOrgModal('section')"
-                                class="inline-flex h-8 w-8 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 transition hover:border-emerald-300 hover:bg-emerald-100"
-                                title="Бўлим қўшиш" aria-label="Бўлим қўшиш">
-                                <i class="fas fa-plus"></i>
-                            </button>
-                            {% endif %}
-                        </div>
-                        <select id="section_id" class="table-filter" {% if page_mode == 'view' or can_edit_sizes_only %}disabled{% endif %}>
+                        <label class="mb-2 block text-sm font-bold text-slate-700">Бўлим</label>
+                        <select id="section_id" class="table-filter" disabled>
                             <option value="">Бўлимни танланг</option>
                             {% for section in sections %}
                             <option value="{{ section.id }}" data-department-id="{{ section.department_id }}" {% if employee.section_id == section.id %}selected{% endif %}>{{ section.path_label|default:section.name }}</option>
@@ -277,11 +261,13 @@
                     </div>
                     {# Лавозим номлари узун: бутун қаторни эгаллайди. #}
                     <div class="md:col-span-2">
-                        {% if page_mode == 'edit' and not can_edit_sizes_only %}
-                        {% include 'partials/position_picker_inputs.html' with position=employee.position position_latin=employee.position_latin %}
-                        {% else %}
-                        <label class="mb-2 flex h-8 items-center text-sm font-bold text-slate-700">Лавозим</label>
-                        <input type="text" id="position" value="{{ employee.position|default_if_none:'' }}" class="table-filter" disabled>
+                        <label class="mb-2 block text-sm font-bold text-slate-700">Лавозим</label>
+                        <input type="text" id="position" value="{% if latin_edit and employee.position_latin %}{{ employee.position_latin }}{% else %}{{ employee.position|default_if_none:'' }}{% endif %}" class="table-filter" disabled>
+                        {% if page_mode == 'edit' %}
+                        <p class="mt-2 text-xs font-semibold text-slate-500">
+                            Цех, бўлим ва лавозим фақат буйруқ билан ўзгаради:
+                            <button type="button" onclick="openTransferModal()" class="font-bold text-[var(--info)] hover:underline">Бошқа ишга ўтказиш</button>
+                        </p>
                         {% endif %}
                     </div>
                     <div>
@@ -515,62 +501,8 @@
         </div>
     </div>
 
-    <div id="inlineDepartmentModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 px-4">
-        <div class="w-full max-w-lg rounded-[28px] bg-white p-6 shadow-2xl">
-            <div class="flex items-start justify-between gap-4">
-                <div>
-                    <h3 class="font-display text-2xl font-bold text-slate-900">Цех қўшиш</h3>
-                    <p class="mt-1 text-sm text-slate-500">Ходимни таҳрирлашни ёпмасдан янги цех яратинг.</p>
-                </div>
-                <button type="button" onclick="closeInlineOrgModal('department')" class="rounded-xl border border-slate-200 px-3 py-2 text-slate-500 hover:bg-slate-50">
-                    <i class="fas fa-times"></i>
-                </button>
-            </div>
-
-            <form class="mt-5 space-y-4" onsubmit="saveInlineDepartment(event)">
-                {% include 'partials/script_inputs.html' with input_id='inlineDepartmentName' label='Цех номи' required=True maxlength=255 placeholder='Масалан, 1-Цех. Технология' %}
-                {% include 'partials/script_inputs.html' with input_id='inlineDepartmentBoss' label='Цех раҳбари' maxlength=255 placeholder='Раҳбарнинг Ф.И.Ш.' %}
-                <div class="flex justify-end gap-3">
-                    <button type="button" onclick="closeInlineOrgModal('department')" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50">Бекор қилиш</button>
-                    <button type="submit" id="inlineDepartmentSaveButton" class="rounded-xl bg-[var(--info)] px-4 py-2 text-sm font-bold text-white">Сақлаш</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
     {% if not can_edit_sizes_only %}{% include 'partials/category_modals.html' %}{% endif %}
 
-    <div id="inlineSectionModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 px-4">
-        <div class="w-full max-w-lg rounded-[28px] bg-white p-6 shadow-2xl">
-            <div class="flex items-start justify-between gap-4">
-                <div>
-                    <h3 class="font-display text-2xl font-bold text-slate-900">Бўлим қўшиш</h3>
-                    <p class="mt-1 text-sm text-slate-500">Янги бўлим яратинг ва уни дарҳол ходимга бириктиринг.</p>
-                </div>
-                <button type="button" onclick="closeInlineOrgModal('section')" class="rounded-xl border border-slate-200 px-3 py-2 text-slate-500 hover:bg-slate-50">
-                    <i class="fas fa-times"></i>
-                </button>
-            </div>
-
-            <form class="mt-5 space-y-4" onsubmit="saveInlineSection(event)">
-                <div>
-                    <label class="mb-2 block text-sm font-bold text-slate-700" for="inlineSectionCode">Бўлим ID си</label>
-                    <input type="text" id="inlineSectionCode" maxlength="50" autocomplete="off" class="table-filter" placeholder="Масалан, 101">
-                </div>
-                {% include 'partials/script_inputs.html' with input_id='inlineSectionName' label='Бўлим номи' required=True maxlength=255 placeholder='Масалан, Смена A' %}
-                <div>
-                    <label class="mb-2 block text-sm font-bold text-slate-700" for="inlineSectionDepartment">Цех</label>
-                    <select id="inlineSectionDepartment" required class="table-filter">
-                        <option value="">Цехни танланг</option>
-                    </select>
-                </div>
-                <div class="flex justify-end gap-3">
-                    <button type="button" onclick="closeInlineOrgModal('section')" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50">Бекор қилиш</button>
-                    <button type="submit" id="inlineSectionSaveButton" class="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white">Сақлаш</button>
-                </div>
-            </form>
-        </div>
-    </div>
     {% endif %}
 
     {% if page_mode == 'edit' and not can_edit_sizes_only %}
@@ -673,14 +605,10 @@
     const canEditSizesOnly = '{{ can_edit_sizes_only|default_if_none:False|yesno:"true,false" }}' === 'true';
     const currentEmployeeImageUrl = '{% if employee.base_image %}{{ employee.base_image.url }}{% endif %}';
     const employeePosition = JSON.parse(document.getElementById('employeePosition')?.textContent || 'null');   // фақат таҳрирлашда
-    const positionPicker = employeePosition && createPositionPicker({ employee: employeePosition, latinEdit });
     const clotheSizeDepartmentSortOrders = new Set(['11', '13', '24']);
 
     document.addEventListener('DOMContentLoaded', function () {
         refreshSectionOptions('{{ employee.section_id|default_if_none:"" }}');
-        if (pageMode === 'edit') {
-            syncInlineDepartmentSelect('{{ employee.department_id|default_if_none:"" }}');
-        }
         syncClotheSizeVisibility();
         renderEmployeeDocuments();
 
@@ -743,8 +671,8 @@
         const departmentId = departmentSelect.value;
         const selectedDepartmentOption = departmentSelect.options[departmentSelect.selectedIndex];
         const bossName = departmentId ? (selectedDepartmentOption?.dataset?.bossFullName || '') : '';
-        // Лотин тилида цехнинг лотинча раҳбари (киритилмаган бўлса — кириллчаси). Таҳрирлашда ҳам хавфсиз: цех id билан
-        // танланганда сервер бу майдонни ёзмайди (_resolve_department_section; test_latin текширади).
+        // Лотин тилида цехнинг лотинча раҳбари (киритилмаган бўлса — кириллчаси). Таҳрирлашда ҳам хавфсиз: сервер бу
+        // майдонни фақат department_name билан бирга ёзади, саҳифа эса уни юбормайди (_resolve_department_section; test_latin текширади).
         bossField.value = (pageMode === 'view' || latinEdit) && window.Latin ? Latin.text(bossName) : bossName;
 
         if (!window._allSectionOptions) {
@@ -769,217 +697,6 @@
         if (selectedId) {
             sectionSelect.value = String(selectedId);
         }
-        positionPicker?.load();
-    }
-
-    function openInlineOrgModal(type) {
-        if (pageMode !== 'edit' || canEditSizesOnly) {
-            return;
-        }
-
-        if (type === 'section') {
-            syncInlineDepartmentSelect(document.getElementById('department_id').value);
-        }
-
-        const modal = document.getElementById(type === 'department' ? 'inlineDepartmentModal' : 'inlineSectionModal');
-        if (!modal) {
-            return;
-        }
-
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
-
-        // Сайт тилидаги майдон биринчи туради (partials/script_inputs.html): курсор ўшанга.
-        const suffix = document.documentElement.lang === 'uz-Latn' ? 'Latin' : '';
-        const firstField = type === 'department'
-            ? document.getElementById('inlineDepartmentName' + suffix)
-            : document.getElementById('inlineSectionName' + suffix);
-        if (firstField) {
-            window.setTimeout(() => firstField.focus(), 0);
-        }
-    }
-
-    function closeInlineOrgModal(type) {
-        const modal = document.getElementById(type === 'department' ? 'inlineDepartmentModal' : 'inlineSectionModal');
-        if (!modal) {
-            return;
-        }
-
-        modal.classList.add('hidden');
-        modal.classList.remove('flex');
-
-        if (type === 'department') {
-            document.getElementById('inlineDepartmentName').value = '';
-            document.getElementById('inlineDepartmentBoss').value = '';
-            document.getElementById('inlineDepartmentNameLatin').value = '';
-            document.getElementById('inlineDepartmentBossLatin').value = '';
-        } else {
-            document.getElementById('inlineSectionCode').value = '';
-            document.getElementById('inlineSectionName').value = '';
-            document.getElementById('inlineSectionNameLatin').value = '';
-        }
-    }
-
-    function syncInlineDepartmentSelect(selectedDepartmentId = '') {
-        const departmentSelect = document.getElementById('department_id');
-        const modalDepartmentSelect = document.getElementById('inlineSectionDepartment');
-        if (!departmentSelect || !modalDepartmentSelect) {
-            return;
-        }
-
-        const currentValue = String(selectedDepartmentId || modalDepartmentSelect.value || departmentSelect.value || '');
-        modalDepartmentSelect.innerHTML = '<option value="">Цехни танланг</option>';
-
-        Array.from(departmentSelect.querySelectorAll('option[value]:not([value=""])')).forEach(option => {
-            const modalOption = document.createElement('option');
-            modalOption.value = option.value;
-            modalOption.textContent = option.textContent;
-            modalDepartmentSelect.appendChild(modalOption);
-        });
-
-        if (currentValue) {
-            modalDepartmentSelect.value = currentValue;
-        }
-    }
-
-    function appendDepartmentOption(department, selected = false) {
-        const departmentSelect = document.getElementById('department_id');
-        if (!departmentSelect) {
-            return;
-        }
-
-        const existingOption = Array.from(departmentSelect.options).find(option => option.value === String(department.id));
-        if (existingOption) {
-            existingOption.textContent = department.name;
-            existingOption.dataset.bossFullName = department.boss_full_name || '';
-            if (selected) {
-                departmentSelect.value = String(department.id);
-            }
-            syncInlineDepartmentSelect(department.id);
-            refreshSectionOptions();
-            syncClotheSizeVisibility();
-            return;
-        }
-
-        const option = document.createElement('option');
-        option.value = department.id;
-        option.textContent = department.name;
-        option.dataset.bossFullName = department.boss_full_name || '';
-        departmentSelect.appendChild(option);
-        departmentSelect.value = String(department.id);
-        syncInlineDepartmentSelect(department.id);
-        refreshSectionOptions();
-        syncClotheSizeVisibility();
-    }
-
-    function appendSectionOption(section, selected = false) {
-        const sectionSelect = document.getElementById('section_id');
-        if (!sectionSelect) {
-            return;
-        }
-
-        if (!window._allSectionOptions) {
-            window._allSectionOptions = [];
-        }
-
-        const normalizedSection = {
-            value: String(section.id),
-            text: section.name,
-            departmentId: String(section.department?.id || section.department_id || ''),
-        };
-
-        const existingIndex = window._allSectionOptions.findIndex(option => option.value === normalizedSection.value);
-        if (existingIndex >= 0) {
-            window._allSectionOptions[existingIndex] = normalizedSection;
-        } else {
-            window._allSectionOptions.push(normalizedSection);
-        }
-
-        refreshSectionOptions(selected ? normalizedSection.value : '');
-        if (selected) {
-            sectionSelect.value = normalizedSection.value;
-        }
-    }
-
-    async function saveInlineDepartment(event) {
-        event.preventDefault();
-
-        const saveButton = document.getElementById('inlineDepartmentSaveButton');
-        setLoading(saveButton, true, 'Сақланмоқда...');
-
-        try {
-            const response = await fetch(`${API_BASE}/template/departments/`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': getCookie('csrftoken'),
-                },
-                body: JSON.stringify({
-                    name: document.getElementById('inlineDepartmentName').value.trim(),
-                    boss_full_name: document.getElementById('inlineDepartmentBoss').value.trim(),
-                    name_latin: document.getElementById('inlineDepartmentNameLatin').value.trim(),
-                    boss_full_name_latin: document.getElementById('inlineDepartmentBossLatin').value.trim(),
-                }),
-            });
-
-            const payload = await response.json().catch(() => null);   // JSON бўлмаган жавобда (масалан, сервер хатоси) умумий хабар чиқади
-            if (!response.ok) {
-                throw new Error(extractApiErrorMessage(payload) || 'Цех яратилмади');
-            }
-
-            window.Latin?.collect(payload);   // лотин тилида янги цех ва раҳбарнинг лотинча номи дарҳол кўринсин
-            appendDepartmentOption(payload.data, true);
-            closeInlineOrgModal('department');
-            showToast('Цех муваффақиятли яратилди');
-        } catch (error) {
-            showToast(error.message, 'error');
-        } finally {
-            setLoading(saveButton, false);
-        }
-    }
-
-    async function saveInlineSection(event) {
-        event.preventDefault();
-
-        const departmentId = document.getElementById('inlineSectionDepartment').value;
-        if (!departmentId) {
-            showToast('Аввал бўлим учун цехни танланг', 'error');
-            return;
-        }
-
-        const saveButton = document.getElementById('inlineSectionSaveButton');
-        setLoading(saveButton, true, 'Сақланмоқда...');
-
-        try {
-            const response = await fetch(`${API_BASE}/template/sections/`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': getCookie('csrftoken'),
-                },
-                body: JSON.stringify({
-                    code: document.getElementById('inlineSectionCode').value.trim(),
-                    name: document.getElementById('inlineSectionName').value.trim(),
-                    name_latin: document.getElementById('inlineSectionNameLatin').value.trim(),
-                    department_id: Number(departmentId),
-                }),
-            });
-
-            const payload = await response.json().catch(() => null);   // JSON бўлмаган жавобда (масалан, сервер хатоси) умумий хабар чиқади
-            if (!response.ok) {
-                throw new Error(extractApiErrorMessage(payload) || 'Бўлим яратилмади');
-            }
-
-            document.getElementById('department_id').value = String(departmentId);
-            window.Latin?.collect(payload);
-            appendSectionOption(payload.data, true);
-            closeInlineOrgModal('section');
-            showToast('Бўлим муваффақиятли яратилди');
-        } catch (error) {
-            showToast(error.message, 'error');
-        } finally {
-            setLoading(saveButton, false);
-        }
     }
 
     // Шартнома бекор қилинди (partials/dismiss_modal.html): ходимнинг архивдаги карточкаси очилади.
@@ -995,7 +712,6 @@
     const replacementState = {
         id: '{{ employee.replacement.substitute_id|default_if_none:""|escapejs }}',           // тайинланган ёки танланган ўринбосар
         label: '{% if employee.replacement %}{{ employee.replacement.substitute|escapejs }} · {{ employee.replacement.substitute.tabel_number|escapejs }}{% endif %}',
-        departmentId: '{{ employee.department_id|default_if_none:""|escapejs }}',        // ўринбосар қайси цех учун танланган
         touched: false,                                                                  // шу саҳифада ўзгартирилгандагина серверга юборилади
     };
     let replacementCandidates = [];
@@ -1024,16 +740,6 @@
         syncReplacementSummary();
         if (document.getElementById('employee_status').value !== 'working') {
             openReplacementModal();
-        }
-    }
-
-    function onReplacementDepartmentChange() {
-        // Ўринбосар ходим билан бир цехдан бўлиши керак: цех ўзгарса, эски цехдан танланган ўринбосар бекор бўлади.
-        const departmentId = document.getElementById('department_id').value;
-        if (replacementState.id && String(replacementState.departmentId) !== String(departmentId)) {
-            Object.assign(replacementState, { id: '', label: '', touched: true });
-            syncReplacementSummary();
-            showToast('Цех ўзгарди: ўринбосар танлови бекор қилинди, керак бўлса қайта танланг', 'error');
         }
     }
 
@@ -1145,7 +851,6 @@
         Object.assign(replacementState, {
             id: String(person.id),
             label: `${person.full_name} · ${person.tabel_number}`,
-            departmentId: document.getElementById('department_id').value,
             touched: true,
         });
         syncReplacementSummary();
@@ -1194,12 +899,6 @@
                 formData.append(id, field.value);
             }
         });
-        const positionProblem = positionPicker.appendForSave(formData);
-        if (positionProblem) {
-            showToast(positionProblem, 'error');
-            setLoading(saveButton, false);
-            return;
-        }
         const adminClotheInput = document.getElementById('clothe_size_admin');
         if (adminClotheInput) {
             formData.append('clothe_size', adminClotheInput.value);
@@ -1230,15 +929,6 @@
         if (faceIdCheckoutField) {
             formData.append('requires_face_id_checkout', faceIdCheckoutField.value === 'true');
         }
-
-        const departmentId = document.getElementById('department_id').value;
-        const sectionId = document.getElementById('section_id').value;
-        if (departmentId) {
-            formData.append('department_id', departmentId);
-        }
-        // Бўлим ихтиёрий: бўш қолдирилса, бўш қиймат юборилади — сервер эски бўлимни олиб ташлайди
-        // (юборилмаса, ходим бошқа цехга ўтганда эски бўлим қолиб, «Бўлим танланган цехга тегишли эмас» хатоси чиқарди).
-        formData.append('section_id', sectionId);
 
         const baseImageField = document.getElementById('base_image');
         const imageFile = baseImageField ? baseImageField.files[0] : null;

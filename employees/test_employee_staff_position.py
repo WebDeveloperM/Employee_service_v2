@@ -281,26 +281,49 @@ class EditPageTests(StaffPositionChoiceTestCase):
         self.assertEqual(response.status_code, 200)
         return response.content.decode()
 
-    def test_the_edit_page_has_the_list_in_both_languages(self):
+    def test_the_place_cannot_be_changed_in_the_card(self):
+        for lang in ('cyrl', 'latn'):
+            with self.subTest(lang=lang):
+                html = self.page(f'/employees/{self.employee.slug}/edit/', lang)
+
+                self.assertRegex(html, r'<select id="department_id"[^>]* disabled>')
+                self.assertRegex(html, r'<select id="section_id"[^>]* disabled>')
+                self.assertRegex(html, r'<input type="text" id="position" value="Токарь"[^>]* disabled>')
+                self.assertNotIn('id="staff_position_id"', html)
+                self.assertIn('Цех, бўлим ва лавозим фақат буйруқ билан ўзгаради', html)
+                self.assertIn('id="transferModal"', html)
+                # Эски очиқ саҳифадан сақлаш ҳам ходимни кўчириб юбормасин: бу майдонлар умуман юборилмайди.
+                save = html[html.index('async function saveEmployeePage'):]
+                save = save[:save.index('</script>')]
+                for name in ('department_id', 'section_id', 'position', 'position_latin', 'staff_position_id'):
+                    self.assertNotIn(f"'{name}'", save)
+
+    def test_the_locked_position_is_shown_in_the_language_of_the_page(self):
+        Employee.objects.filter(pk=self.employee.pk).update(position_latin='Tokar')
+
+        self.assertRegex(self.page(f'/employees/{self.employee.slug}/edit/', 'latn'), r'id="position" value="Tokar"[^>]* disabled>')
+        self.assertRegex(self.page(f'/employees/{self.employee.slug}/edit/'), r'id="position" value="Токарь"[^>]* disabled>')
+
+    def test_the_transfer_modal_has_the_list_in_both_languages(self):
         apprentices = Section.objects.create(department=self.department, name='Шогиртлар')
         extra = Section.objects.create(department=self.department, name='Св.шт.')
         for lang in ('cyrl', 'latn'):
             html = self.page(f'/employees/{self.employee.slug}/edit/', lang)
-            self.assertIn('<select id="staff_position_id"', html)
-            self.assertIn('id="position_suffix"', html)   # шогирд учун: лавозимдан кейинги матн
-            self.assertEqual('id="position_suffix_latin"' in html, lang == 'latn')
-            self.assertRegex(html, r'<a id="openStaffPageButton" href="/staff/" target="_blank"')   # «+»: штат жадвали янги ойнада
+            self.assertIn('<select id="transfer_staff_position_id"', html)
+            self.assertIn('id="transfer_position_suffix"', html)   # шогирд учун: лавозимдан кейинги матн
+            self.assertEqual('id="transfer_position_suffix_latin"' in html, lang == 'latn')
+            self.assertRegex(html, r'<a id="transfer_openStaffPageButton" href="/staff/" target="_blank"')   # «+»: штат жадвали янги ойнада
             payload = json.loads(re.search(r'<script id="employeePosition" type="application/json">(.*?)</script>', html, re.S).group(1))
             self.assertEqual(payload, {
-                'staff_position_id': self.turner.pk, 'position': 'Токарь', 'position_latin': '', 'department_id': self.department.pk,
+                'staff_position_id': self.turner.pk, 'department_id': self.department.pk,
                 'section_id': self.section.pk, 'staff_rate': 1, 'no_staff_section_ids': [apprentices.pk, extra.pk], 'apprentice_section_ids': [apprentices.pk],
             })
 
     def test_the_view_page_shows_plain_text(self):
         html = self.page(f'/employees/{self.employee.slug}/')
 
-        self.assertNotIn('<select id="staff_position_id"', html)
-        self.assertNotIn('<a id="openStaffPageButton"', html)
-        self.assertNotIn('id="position_suffix"', html)
+        self.assertNotIn('staff_position_id"', html)
+        self.assertNotIn('openStaffPageButton"', html)
+        self.assertNotIn('position_suffix"', html)
         self.assertNotIn('id="employeePosition"', html)
         self.assertRegex(html, r'id="position" value="Токарь"[^>]*disabled')

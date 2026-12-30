@@ -228,7 +228,7 @@ class LanguageSwitchTests(TestCase):
 
         html = self.client.get(f'/employees/{employee.slug}/edit/').content.decode()
 
-        for field in ('first_name', 'last_name', 'surname', 'position'):
+        for field in ('first_name', 'last_name', 'surname'):
             self.assertEqual(html.count(f'id="{field}_latin"'), 1, field)
             self.assertNotIn(f'id="{field}"', html)
         self.assertNotIn('id="otherScriptCard"', html)
@@ -239,11 +239,11 @@ class LanguageSwitchTests(TestCase):
         self.assertIn('id="first_name_latin" value="Şukrulla"', top)
         self.assertIn('id="last_name_latin" value="Röziev"', top)
         self.assertIn('id="surname_latin" value=""', top)        # киритилмаган: бўш (кириллчаси автоматик ўгирилмайди)
-        self.assertIn('id="position_latin" value="Bölim boşliği"', work)
+        self.assertIn('id="position" value="Bölim boşliği"', work)   # фақат кўрсатилади: «Бошқа ишга ўтказиш» билан ўзгаради
         self.assertIn('const latinEdit = true;', html)
         self.assertNotIn('data-translit-values', html)
-        # saveEmployeePage исмни фақат саҳифада бор бўлса юборади (йўқ майдон учун .value хато берарди). Лавозим алоҳида:
-        # у штат жадвалидан танланади (test_employee_staff_position.py).
+        # saveEmployeePage исмни фақат саҳифада бор бўлса юборади (йўқ майдон учун .value хато берарди). Лавозим
+        # юборилмайди (test_employee_staff_position.py).
         save = html[html.index('async function saveEmployeePage'):html.index('async function saveSizeModal')]
         self.assertIn("['first_name', 'last_name', 'surname', 'first_name_latin', 'last_name_latin', 'surname_latin'].forEach", save)
         self.assertNotIn("'tabel_number', 'gender', 'date_of_birth', 'position'", save)
@@ -654,8 +654,7 @@ class BothScriptsInEditFormsTests(TestCase):
         pages = {
             '/departments/': ['departmentName', 'departmentBoss', 'sectionName'],
             '/staff/': ['positionName'],
-            f'/employees/{employee.slug}/edit/': ['inlineDepartmentName', 'inlineDepartmentBoss', 'inlineSectionName',
-                                                  'positionAddName', 'employeeAddName', 'scheduleAddName'],
+            f'/employees/{employee.slug}/edit/': ['positionAddName', 'employeeAddName', 'scheduleAddName'],
             '/employees/create/': ['inlineDepartmentName', 'inlineDepartmentBoss', 'inlineSectionName',
                                    'positionAddName', 'employeeAddName', 'scheduleAddName'],
         }
@@ -680,12 +679,11 @@ class BothScriptsInEditFormsTests(TestCase):
             'partials/category_modals.html': ["name_latin: document.getElementById(`${kind}AddNameLatin`).value",
                                               'window.Latin?.collect(payload);'],
         }
-        for page in ('employee_detail.html', 'employee_create.html'):
-            sources[page] = ["name_latin: document.getElementById('inlineDepartmentNameLatin').value",
-                             "boss_full_name_latin: document.getElementById('inlineDepartmentBossLatin').value",
-                             "name_latin: document.getElementById('inlineSectionNameLatin').value",
-                             'window.Latin?.collect(payload);']
-        sources['employee_create.html'].append("['first_name_latin', 'last_name_latin', 'surname_latin', 'position_latin'].forEach")
+        sources['employee_create.html'] = ["name_latin: document.getElementById('inlineDepartmentNameLatin').value",
+                                           "boss_full_name_latin: document.getElementById('inlineDepartmentBossLatin').value",
+                                           "name_latin: document.getElementById('inlineSectionNameLatin').value",
+                                           'window.Latin?.collect(payload);',
+                                           "['first_name_latin', 'last_name_latin', 'surname_latin', 'position_latin'].forEach"]
         for name, snippets in sources.items():
             source = (settings.BASE_DIR / 'employees' / 'templates' / name).read_text(encoding='utf-8')
             for snippet in snippets:

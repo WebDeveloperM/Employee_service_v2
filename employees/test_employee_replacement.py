@@ -298,7 +298,6 @@ class ReplacementPageTests(ReplacementTestBase):
                          '/replacement-candidates/?department_id=', "formData.append('replacement_employee_id', replacementValue);"):
             self.assertIn(expected, html)
         self.assertIn("if (document.getElementById('employee_status').value !== 'working') {\n            openReplacementModal();", html)   # «Фаол»дан бошқа ҳар қандай ҳолатда
-        self.assertIn('onReplacementDepartmentChange()', html)   # цех ўзгарса, танлов бекор бўлади
 
     def test_summary_is_hidden_without_a_substitute_and_shows_the_name_with_one(self):
         before = self.edit_html()

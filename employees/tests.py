@@ -1851,7 +1851,7 @@ class EmployeeWebRoutingTests(TestCase):
         self.assertContains(response, 'id="passport_number"')
         self.assertNotContains(response, 'id="jshshir"')
 
-    def test_employee_edit_template_supports_inline_department_and_section_modals(self):
+    def test_employee_edit_template_has_no_inline_department_and_section_modals(self):
         user = User.objects.create_user(username='employee_inline_admin', password='secret123')
         UserProfile.objects.create(user=user, role=ROLE_ADMIN)
         department = Department.objects.create(name='1-Цех. Технология', boss_full_name='Boss 1')
@@ -1870,12 +1870,11 @@ class EmployeeWebRoutingTests(TestCase):
         response = client.get(reverse('employee-edit-web', kwargs={'slug': employee.slug}))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'id="openDepartmentInlineModalButton"')
-        self.assertContains(response, 'id="openSectionInlineModalButton"')
-        self.assertContains(response, 'id="inlineDepartmentModal"')
-        self.assertContains(response, 'id="inlineSectionModal"')
-        self.assertContains(response, 'function syncInlineDepartmentSelect(selectedDepartmentId = \'\')')
-        self.assertContains(response, 'async function saveInlineSection(event)')
+        # Цех ва бўлим карточкада ўзгартирилмайди: фақат «Бошқа ишга ўтказиш» буйруғи билан.
+        self.assertNotContains(response, 'openDepartmentInlineModalButton')
+        self.assertNotContains(response, 'openSectionInlineModalButton')
+        self.assertNotContains(response, 'inlineDepartmentModal')
+        self.assertNotContains(response, 'inlineSectionModal')
         self.assertContains(response, 'id="passport_series"')
         self.assertContains(response, 'id="passport_number"')
         self.assertNotContains(response, 'id="jshshir"')
