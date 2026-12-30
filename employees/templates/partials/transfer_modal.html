@@ -1,0 +1,136 @@
+{# «Бошқа ишга ўтказиш» ойнаси: ходимни таҳрирлаш саҳифаси. Саҳифага position_picker_script.html ва date_input_script.html керак. #}
+<div id="transferModal" style="margin-top: 0" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 px-4"
+    onclick="if (event.target === this) closeTransferModal()">
+    <div class="w-full max-w-2xl overflow-y-auto rounded-[28px] bg-white p-6 shadow-2xl" style="max-height: 94vh">
+        <div class="flex items-start justify-between gap-4">
+            <div>
+                <h3 class="font-display text-2xl font-bold text-slate-900">Бошқа ишга ўтказиш</h3>
+                <p class="mt-1 text-sm font-bold text-slate-700">{{ employee }}{% if employee.tabel_number %} · {{ employee.tabel_number }}{% endif %}</p>
+            </div>
+            <button type="button" onclick="closeTransferModal()" class="rounded-xl border border-slate-200 px-3 py-2 text-slate-500 hover:bg-slate-50" aria-label="Ёпиш">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <div class="mt-4 rounded-2xl bg-slate-50 p-4">
+            <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Ҳозирги иш жойи</p>
+            <p class="mt-1 text-sm font-bold text-slate-900">{{ employee.position|default:'Лавозим танланмаган' }}</p>
+            <p class="mt-1 text-xs text-slate-500">
+                <span>{{ employee.department.name|default:'—' }}</span>{% if employee.section %} / <span>{{ employee.section.name }}</span>{% endif %}
+            </p>
+        </div>
+
+        <form class="mt-4 space-y-4" onsubmit="submitTransfer(event)">
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div class="min-w-0">
+                    <label class="mb-2 block text-sm font-bold text-slate-700" for="transfer_department_id">Янги цех</label>
+                    <select id="transfer_department_id" required class="table-filter" onchange="refreshTransferSections()">
+                        <option value="">Цехни танланг</option>
+                    </select>
+                </div>
+                <div class="min-w-0">
+                    <label class="mb-2 block text-sm font-bold text-slate-700" for="transfer_section_id">Янги бўлим / ички бўлим</label>
+                    <select id="transfer_section_id" class="table-filter">
+                        <option value="">Бўлимни танланг</option>
+                    </select>
+                </div>
+            </div>
+            <div>{% include 'partials/position_picker_inputs.html' with prefix='transfer_' label='Янги лавозим' both_scripts=True position='' position_latin='' %}</div>
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div>
+                    <label class="mb-2 block text-sm font-bold text-slate-700" for="transfer_order_number">Буйруқ рақами</label>
+                    <input type="text" id="transfer_order_number" required maxlength="50" class="table-filter" placeholder="№" autocomplete="off">
+                </div>
+                <div>
+                    <label class="mb-2 block text-sm font-bold text-slate-700" for="transfer_order_date">Буйруқ санаси</label>
+                    <input type="text" id="transfer_order_date" required value="{% now 'd/m/Y' %}" class="table-filter" placeholder="кк/оо/йййй" inputmode="numeric" autocomplete="off">
+                </div>
+            </div>
+            <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700">
+                Тасдиқлангандан кейин ходим дарҳол янги иш жойига ўтади ва буйруқ унинг тарихига ёзилади.
+                Саҳифадаги сақланмаган ўзгаришлар сақланмайди.
+            </div>
+            <div class="flex justify-end gap-3">
+                <button type="button" onclick="closeTransferModal()" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50">Ёпиш</button>
+                <button type="submit" id="transferSubmitButton" class="rounded-xl bg-[var(--info)] px-4 py-2 text-sm font-bold text-white">Тасдиқлаш</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    // ---- Бошқа ишга ўтказиш (employees/transfer_views.py) ----
+    let transferPicker = null;
+
+    document.addEventListener('DOMContentLoaded', () => {
+        attachDateInput('transfer_order_date', { pastOnly: true });
+        // Ҳозирги лавозим берилмайди: янгиси аниқ танлансин (карточкада у ўзи танланиб турарди).
+        transferPicker = createPositionPicker({
+            prefix: 'transfer_',
+            employee: { ...employeePosition, position: '', position_latin: '' },
+            latinEdit,
+            required: true,
+            ownPlaceProblem: 'Ходим ҳозир ҳам шу лавозимда ишлайди: бошқасини танланг.',
+        });
+    });
+
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            closeTransferModal();
+        }
+    });
+
+    // Цех ва бўлимлар — саҳифадаги рўйхатдан: «+» билан ҳозир қўшилганлари ҳам чиқади.
+    function openTransferModal() {
+        const select = document.getElementById('transfer_department_id');
+        const chosen = select.value;
+        const departments = [...document.getElementById('department_id').options].filter(option => option.value);
+        select.replaceChildren(new Option('Цехни танланг', ''), ...departments.map(option => new Option(option.text, option.value)));
+        select.value = chosen;   // ёпиб қайта очилса, танлов қолади
+        const modal = document.getElementById('transferModal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        select.focus();
+    }
+
+    function closeTransferModal() {
+        if (document.getElementById('transferSubmitButton').disabled) {
+            return;   // сўров кетмоқда: натижаси келгунча ойна очиқ туради
+        }
+        const modal = document.getElementById('transferModal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+    }
+
+    function refreshTransferSections() {
+        const departmentId = document.getElementById('transfer_department_id').value;
+        const sections = (window._allSectionOptions || []).filter(option => departmentId && option.departmentId === departmentId);
+        document.getElementById('transfer_section_id').replaceChildren(
+            new Option('Бўлимни танланг', ''), ...sections.map(option => new Option(option.text, option.value)),
+        );
+        transferPicker.load();
+    }
+
+    async function submitTransfer(event) {
+        event.preventDefault();
+        const formData = new FormData();
+        const problem = transferPicker.appendForSave(formData);
+        if (problem) {
+            showToast(problem, 'error');
+            return;
+        }
+        ['department_id', 'section_id', 'order_number', 'order_date'].forEach(name => {
+            formData.append(name, document.getElementById(`transfer_${name}`).value.trim());
+        });
+        const button = document.getElementById('transferSubmitButton');
+        setLoading(button, true, 'Бажарилмоқда...');
+        try {
+            const payload = await apiRequest(`/template/employees/${employeeId}/transfer/`, { method: 'POST', body: formData });
+            showToast(payload.message);
+            // replace: «Орқага» билан эски иш жойи турган формага қайтиб, уни сақлаб юборилмасин.
+            window.setTimeout(() => window.location.replace(`/employees/${payload.data.slug}/#orders`), 600);
+        } catch (error) {
+            setLoading(button, false);   // хато матнини apiRequest кўрсатди
+        }
+    }
+</script>

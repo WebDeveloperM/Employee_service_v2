@@ -18,6 +18,7 @@ from .views import (
 from .archive_views import EmployeeDismissTemplateView
 from .document_views import EmployeeDocumentDetailTemplateView, EmployeeDocumentListTemplateView
 from .report_views import EmployeeReportTemplateView
+from .transfer_views import EmployeeTransferTemplateView
 from .template_views import (
     DepartmentListCreateTemplateView,
     PositionCategoryListCreateTemplateView,
@@ -138,6 +139,7 @@ urlpatterns = [
     path('api/template/employees/<int:pk>/documents/', EmployeeDocumentListTemplateView.as_view()),
     path('api/template/employees/<int:pk>/documents/<int:document_id>/', EmployeeDocumentDetailTemplateView.as_view()),
     path('api/template/employees/<int:pk>/dismiss/', EmployeeDismissTemplateView.as_view()),
+    path('api/template/employees/<int:pk>/transfer/', EmployeeTransferTemplateView.as_view()),
     path('api/template/report/', EmployeeReportTemplateView.as_view()),
     path('api/template/employees/<int:pk>/replacement-candidates/', EmployeeReplacementCandidatesTemplateView.as_view()),
     path('api/template/employees/stats/', EmployeeStatsTemplateView.as_view()),

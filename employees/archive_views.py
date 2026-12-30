@@ -42,13 +42,18 @@ class PastDateField(serializers.DateField):
         return value
 
 
-class DismissalSerializer(serializers.Serializer):
-    dismissal_date = PastDateField()
+class OrderSerializer(serializers.Serializer):
+    """Буйруқ рақами ва санаси — бекор қилиш ва бошқа ишга ўтказиш (transfer_views.py) учун умумий."""
+
     order_number = serializers.CharField(max_length=50, error_messages={
         'required': 'Буйруқ рақамини киритинг.', 'blank': 'Буйруқ рақамини киритинг.', 'null': 'Буйруқ рақамини киритинг.',
         'max_length': 'Буйруқ рақами 50 та белгидан ошмаслиги керак.',
     })
     order_date = PastDateField()
+
+
+class DismissalSerializer(OrderSerializer):
+    dismissal_date = PastDateField()
 
 
 class EmployeeDismissTemplateView(APIView):

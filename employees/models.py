@@ -363,6 +363,41 @@ class EmployeeArchive(models.Model):
         return f'{self.employee} — {self.dismissal_date:%d.%m.%Y}'
 
 
+class EmployeeTransfer(models.Model):
+    """Буйруқ билан бошқа ишга ўтказиш («Бошқа ишга ўтказиш» тугмаси, employees/transfer_views.py). Ҳар бири — алоҳида ёзув.
+
+    Ходимнинг буйруқлар тарихи (orders.order_history) учун: ишга қабул қилиш буйруғи Employee нинг ўзида
+    (hire_order_*), бекор қилиш буйруғи EmployeeArchive да туради. Цех, бўлим ва лавозим номлари шу ерга кўчирилади:
+    улар кейин ўзгарса ёки ўчирилса ҳам, тарихда ўтказилган пайтдагиси қолади.
+    """
+
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='transfers', verbose_name='Ходим')
+    order_number = models.CharField(max_length=50, verbose_name='Буйруқ рақами')
+    order_date = models.DateField(verbose_name='Буйруқ санаси')
+    from_department_name = models.CharField(max_length=255, blank=True, default='', verbose_name='Олдинги цех')
+    from_department_name_latin = models.CharField(max_length=255, blank=True, default='', verbose_name='Олдинги цех (лотин)')
+    from_section_name = models.CharField(max_length=255, blank=True, default='', verbose_name='Олдинги бўлим')
+    from_section_name_latin = models.CharField(max_length=255, blank=True, default='', verbose_name='Олдинги бўлим (лотин)')
+    from_position = models.TextField(blank=True, default='', verbose_name='Олдинги лавозим')
+    from_position_latin = models.TextField(blank=True, default='', verbose_name='Олдинги лавозим (лотин)')
+    to_department_name = models.CharField(max_length=255, verbose_name='Янги цех')
+    to_department_name_latin = models.CharField(max_length=255, blank=True, default='', verbose_name='Янги цех (лотин)')
+    to_section_name = models.CharField(max_length=255, blank=True, default='', verbose_name='Янги бўлим')
+    to_section_name_latin = models.CharField(max_length=255, blank=True, default='', verbose_name='Янги бўлим (лотин)')
+    to_position = models.TextField(verbose_name='Янги лавозим')
+    to_position_latin = models.TextField(blank=True, default='', verbose_name='Янги лавозим (лотин)')
+    transferred_by_username = models.CharField(max_length=150, blank=True, default='', verbose_name='Ким расмийлаштирган')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Расмийлаштирилган')
+
+    class Meta:
+        ordering = ['id']
+        verbose_name = 'Бошқа ишга ўтказиш'
+        verbose_name_plural = 'Бошқа ишга ўтказишлар'
+
+    def __str__(self):
+        return f'{self.employee} — № {self.order_number}, {self.order_date:%d.%m.%Y}'
+
+
 class BnpzIdClient(models.Model):
     client_id = models.CharField(max_length=100, unique=True, verbose_name='Мижоз ID си')
     name = models.CharField(max_length=200, verbose_name='Номи')

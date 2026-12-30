@@ -23,6 +23,7 @@ from .latin_import import AUTOMATIC_HEADERS as LATIN_AUTOMATIC_HEADERS, LATIN_FI
 from .template_views import EmployeeImportExcelTemplateView
 from .models import Department, EMPLOYEE_STATUS_CHOICES, Employee, EmployeeArchive, EmployeeCategory, PositionCategory, Section, ROLE_ADMIN, ROLE_CHOICES, ROLE_HR, StaffPosition, UserProfile, WorkSchedule
 from .ordering import order_sections_by_code
+from .orders import order_history, order_history_overrides
 from .permissions import is_admin_or_hr
 from .security import (
     PENDING_FACE_AUTH_ATTEMPTS,
@@ -51,7 +52,9 @@ def get_section_choices():
 
 def latin_page_overrides(request, employee):
     """Сервер чизадиган ходим саҳифалари учун: лотин тилида ходимнинг лотинча қийматлари (base.html → latin.js)."""
-    return employee_overrides(employee) if request_lang(request) == LANG_LATIN else {}
+    if request_lang(request) != LANG_LATIN:
+        return {}
+    return order_history_overrides(employee, employee_overrides(employee))
 
 
 def get_employee_web_queryset():
@@ -509,6 +512,7 @@ class EmployeeDetailWebView(AuthenticatedTemplateView):
             'page_mode': 'view',
             # Паспорт ва дипломлар — фақат администратор ва HR га (оддий ходимнинг ўз карточкасида ҳам йўқ).
             'employee_documents': employee_documents_payload(employee) if is_admin_or_hr(request.user) else None,
+            'order_history': order_history(employee) if is_admin_or_hr(request.user) else None,
             'status_choices': EMPLOYEE_STATUS_CHOICES,
             'work_schedules': WorkSchedule.objects.all(),
             'position_categories': PositionCategory.objects.all(),
@@ -553,6 +557,7 @@ class ArchivedEmployeeWebView(AuthenticatedTemplateView):
             'latin_page_overrides': overrides,
             'page_mode': 'view',
             'employee_documents': employee_documents_payload(record.employee),
+            'order_history': order_history(record.employee, record),
             'status_choices': EMPLOYEE_STATUS_CHOICES,
             'work_schedules': WorkSchedule.objects.all(),
             'position_categories': PositionCategory.objects.all(),
@@ -589,6 +594,7 @@ class EmployeeEditWebView(AuthenticatedTemplateView):
             'page_mode': 'edit',
             'employee_position': employee_position_payload(employee),
             'employee_documents': employee_documents_payload(employee),
+            'order_history': order_history(employee),
             'status_choices': EMPLOYEE_STATUS_CHOICES,
             'work_schedules': WorkSchedule.objects.all(),
             'position_categories': PositionCategory.objects.all(),
