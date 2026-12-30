@@ -66,6 +66,23 @@ class EmployeeTableFollowsStaffTreeOrderTests(TestCase):
 
         self.assertEqual(self.tabels(), ['P-DIR', 'P-ENG', 'P-NONE', 'P-OTHER'])
 
+    def test_apprentices_are_the_last_in_their_own_unit(self):
+        """«Муҳандис-технолог шогирди» — бўлимнинг энг охирида, штатда йўқ «Референт» дан ҳам кейин (2026-12-30)."""
+        department = Department.objects.create(name='20-Цех Завод бошқармаси', sort_order=20)
+        section = Section.objects.create(department=department, name='Техник бўлим', code='1')
+        next_section = Section.objects.create(department=department, name='Юридик бўлим', code='2')
+        self.employee('NEXT', 'Aaa', section=next_section)
+        self.employee('APPR-1', 'Asrarova', section=section, position='Муҳандис-технолог шогирди')
+        self.employee('APPR-2', 'Boboev', section=section, position='Услубчи ШОГИРТ')
+        self.employee('REF', 'Djumayev', section=section, position='Референт')
+        self.employee('MASTER', 'Zoirov', section=section, position='Шогирдлар устаси')
+        self.employee('ENG', 'Zokirov', section=section, position='Муҳандис-технолог')
+
+        self.assertEqual(self.tabels(), ['REF', 'MASTER', 'ENG', 'APPR-1', 'APPR-2', 'NEXT'])   # штат жадвали бўш
+
+        StaffPosition.objects.create(department=department, section=section, name='Муҳандис-технолог')
+        self.assertEqual(self.tabels(), ['ENG', 'REF', 'MASTER', 'APPR-1', 'APPR-2', 'NEXT'])
+
     def test_positions_are_matched_inside_their_own_unit_only(self):
         department = Department.objects.create(name='1-Цех', sort_order=1)
         section = Section.objects.create(department=department, name='Блок', code='1')

@@ -275,7 +275,7 @@
                             {% endif %}
                         </div>
                         {% if page_mode == 'edit' and not can_edit_sizes_only %}
-                        {# Лавозим шу цех/бўлимнинг штат жадвалидан танланади. Пастдаги матнли майдон — фақат штат ажратилмайдиган бўлимларда. #}
+                        {# Лавозим шу цех/бўлимнинг штат жадвалидан танланади. «Шогиртлар» бўлимида — цех штатидан. Пастдаги матнли майдон — «Св.шт.» бўлимида. #}
                         {# Рўйхат 50% + қўшимча матн 50%: юқоридаги ва пастдаги майдонлар устунлари билан бир текисда. #}
                         <div class="grid grid-cols-2 items-start gap-4">
                             <div class="min-w-0">
@@ -792,7 +792,9 @@
     // Рўйхат ҳар сафар цех ёки бўлим ўзгарганда янгидан олинади. Бўш иш ўрни йўқ лавозим билан сақланмайди: огоҳлантириш чиқади.
     // Шогирд бундан мустасно: лавозимдан кейинги майдонга «шогирди» ёзилади, у штат ўрнини банд қилмайди (staff.apprentice_position).
     // Ходимнинг ҳозирги лавозими текширилмайди (жойни унинг ўзи банд қилган) ва ўзгартирилмаса, серверга юборилмайди.
+    // «Шогиртлар» бўлимининг ўз штати йўқ: рўйхатда цехнинг барча штат лавозимлари чиқади, жой текширилмайди (unit.apprentices).
     const KEEP_POSITION = 'keep';   // ҳозирги лавозим штат жадвалида йўқ: ўзгартирилмаса, қандай бўлса шундай қолади
+    const UNLISTED_POSITION = 'unlisted';   // «Шогиртлар»: ходимнинг лавозими цех штатида йўқ — рўйхатга ўзи қўшилади
     const staffPositionState = {
         employee: JSON.parse(document.getElementById('employeePosition')?.textContent || 'null'),
         rows: [],
@@ -811,12 +813,14 @@
         const departmentId = document.getElementById('department_id').value;
         const sectionId = document.getElementById('section_id').value;
         const { employee } = staffPositionState;
+        const isOneOf = (ids, addedId) => ids.map(String).includes(sectionId) || (sectionId !== '' && addedId === sectionId);
         return {
             departmentId,
             sectionId,
             key: `${departmentId}:${sectionId}`,
             isOwn: departmentId === String(employee.department_id ?? '') && sectionId === String(employee.section_id ?? ''),
-            noStaff: employee.no_staff_section_ids.map(String).includes(sectionId) || (sectionId !== '' && staffPositionState.noStaffSection === sectionId),
+            noStaff: isOneOf(employee.no_staff_section_ids, staffPositionState.noStaffSection),
+            apprentices: isOneOf(employee.apprentice_section_ids, staffPositionState.apprenticeSection),
         };
     }
 
@@ -867,6 +871,21 @@
         };
     }
 
+    // «Шогиртлар» бўлими: ходимнинг ҳозирги лавозими → рўйхатдаги қатор ва қўшимча матн. Штатда йўқ лавозим ҳам йўқолмайди:
+    // «Мухандис технолог шогирти» → «Мухандис технолог» (рўйхатга қўшилади) + «шогирти».
+    function currentApprenticePosition(rows) {
+        const position = squeezeSpaces(staffPositionState.employee.position);
+        if (!position) {
+            return { row: null, suffix: '' };
+        }
+        const sameName = rows.find(row => positionNameKey(row.name) === positionNameKey(position));
+        if (sameName) {
+            return { row: sameName, suffix: '' };
+        }
+        const [, name, suffix] = position.match(/^(.+) (\S*шогир[дт]\S*)$/i) || [null, position, ''];
+        return parseApprenticePosition(rows) || { row: { id: UNLISTED_POSITION, name, name_latin: '' }, suffix };
+    }
+
     function positionSuffix() {
         return squeezeSpaces(document.getElementById('position_suffix').value);
     }
@@ -888,12 +907,15 @@
 
     // Танлов ва қўшимча матнни шу ҳолда сақлаб бўладими? Хато матни ёки ''. Сервер қайта текширади.
     function positionChoiceProblem() {
-        const { rows, ownId } = staffPositionState;
+        const { rows, ownId, unit } = staffPositionState;
         const row = pickedStaffRow();
         if (!row) {
             return '';
         }
         const suffix = positionSuffix();
+        if (!suffix && unit.apprentices) {
+            return '';   // бу бўлимда ҳеч ким штат ўрнини банд қилмайди
+        }
         if (!suffix) {
             const problem = String(row.id) === ownId ? '' : staffPositionProblem(row);   // ўз жойини ходимнинг ўзи банд қилган
             return problem && `${problem} Шогирд бўлса, лавозимдан кейинги майдонга «шогирди» деб ёзинг.`;
@@ -902,7 +924,7 @@
             return 'Лавозимга қўшимча матн фақат шогирдлар учун: «шогирди» деб ёзинг.';
         }
         const name = `${squeezeSpaces(row.name)} ${suffix}`;
-        return rows.some(item => positionNameKey(item.name) === positionNameKey(name))
+        return !unit.apprentices && rows.some(item => positionNameKey(item.name) === positionNameKey(name))
             ? `«${name}» штат жадвалида алоҳида лавозим: уни рўйхатдан танланг.`
             : '';
     }
@@ -911,8 +933,8 @@
         const row = pickedStaffRow();
         const isApprentice = Boolean(row) && positionSuffix() !== '' && !positionChoiceProblem();
         document.getElementById('positionSuffixFields').classList.toggle('hidden', !row);
-        if (latinEdit) {   // лавозимнинг лотинчаси киритилмаган бўлса, қўшимчанинг ўзи етмайди
-            document.getElementById('position_suffix_latin').classList.toggle('hidden', !row?.name_latin);
+        if (latinEdit) {   // лавозимнинг лотинчаси киритилмаган бўлса, қўшимчанинг ўзи етмайди; «Шогиртлар» да лотинчаси тўлиқ ёзилади
+            document.getElementById('position_suffix_latin').classList.toggle('hidden', !row?.name_latin || staffPositionState.unit.apprentices);
         }
         document.getElementById('apprenticePositionName').textContent = isApprentice ? `${squeezeSpaces(row.name)} ${positionSuffix()}` : '';
         document.getElementById('apprenticePositionHint').classList.toggle('hidden', !isApprentice);
@@ -921,7 +943,7 @@
     function showStaffPositionWarning(text) {
         const unit = staffPositionState.unit;
         document.getElementById('staffPositionWarningText').textContent = text;
-        const staffUrl = unit?.sectionId
+        const staffUrl = unit?.sectionId && !unit.apprentices
             ? `/staff/#section-${unit.sectionId}`
             : (unit?.departmentId ? `/staff/#department-${unit.departmentId}` : '/staff/');
         ['staffPositionWarningLink', 'openStaffPageButton'].forEach(id => {
@@ -930,22 +952,30 @@
         document.getElementById('staffPositionWarning').classList.toggle('hidden', !text);
     }
 
-    // Штат ажратилмайдиган бўлимда («Шогиртлар», «Св.шт.») рўйхат ўрнига матнли майдон кўринади.
-    function toggleStaffPositionField(noStaff) {
-        document.getElementById('staff_position_id').classList.toggle('hidden', noStaff);
-        document.getElementById('openStaffPageButton').classList.toggle('hidden', noStaff);
-        document.getElementById(latinEdit ? 'position_latin' : 'position').classList.toggle('hidden', !noStaff);
+    // «Св.шт.» бўлимида рўйхат ўрнига матнли майдон кўринади. «Шогиртлар» да лотин тилида лавозимнинг тўлиқ лотинчаси ҳам ёзилади.
+    function toggleStaffPositionField(unit) {
+        const textOnly = unit.noStaff && !unit.apprentices;
+        const latinToo = latinEdit && unit.apprentices;
+        const field = document.getElementById(latinEdit ? 'position_latin' : 'position');
+        document.getElementById('staff_position_id').classList.toggle('hidden', textOnly);
+        document.getElementById('openStaffPageButton').classList.toggle('hidden', textOnly);
+        field.classList.toggle('hidden', !textOnly && !latinToo);
+        field.classList.toggle('mt-2', latinToo);
         syncPositionSuffix();
     }
 
     async function fetchStaffPositions(unit) {
+        if (unit.apprentices) {
+            const payload = await apiRequest(`/template/staff/departments/${unit.departmentId}/position-names/`);
+            return { rows: payload.data };
+        }
         const query = unit.sectionId ? `section_id=${unit.sectionId}` : `department_id=${unit.departmentId}`;
         const rows = [];
         for (let page = 1; ; page += 1) {
             const payload = await apiRequest(`/template/staff/positions/?${query}&page_size=100&page=${page}`);
             rows.push(...payload.data);
             if (!payload.next) {
-                return { rows, noStaff: Boolean(payload.unit?.no_staff) };
+                return { rows, noStaff: Boolean(payload.unit?.no_staff), apprentices: Boolean(payload.unit?.apprentices) };
             }
         }
     }
@@ -966,8 +996,8 @@
         if (!refreshing) {
             showStaffPositionWarning('');
         }
-        toggleStaffPositionField(unit.noStaff);
-        if (unit.noStaff) {
+        toggleStaffPositionField(unit);
+        if (unit.noStaff && !unit.apprentices) {
             return;
         }
         if (unit.departmentId) {
@@ -981,11 +1011,11 @@
                 if (request !== state.request) {
                     return;   // шу орада бошқа бўлинма танланди
                 }
-                if (result.noStaff) {   // саҳифа очилгандан кейин қўшилган «Шогиртлар» бўлими
+                if (result.noStaff) {   // саҳифа очилгандан кейин қўшилган «Шогиртлар» ёки «Св.шт.» бўлими
                     state.noStaffSection = unit.sectionId;
-                    unit.noStaff = true;
-                    state.loading = false;
-                    toggleStaffPositionField(true);
+                    state.apprenticeSection = result.apprentices ? unit.sectionId : state.apprenticeSection;
+                    select.disabled = false;
+                    await loadStaffPositions();
                     return;
                 }
                 state.rows = result.rows;
@@ -998,7 +1028,53 @@
             state.loading = false;
             select.disabled = false;
         }
-        renderStaffPositions(sameUnit ? state.picked : null);
+        (unit.apprentices ? renderApprenticePositions : renderStaffPositions)(sameUnit ? state.picked : null);
+    }
+
+    function renderApprenticePositions(keepPick) {
+        const state = staffPositionState;
+        const select = document.getElementById('staff_position_id');
+        const listed = state.rows.filter(row => row.id !== UNLISTED_POSITION);
+        const current = currentApprenticePosition(listed);
+        const unlisted = current.row?.id === UNLISTED_POSITION ? [current.row] : [];
+        state.rows = [...unlisted, ...listed];
+        select.replaceChildren(new Option('Лавозим танланмаган', ''), ...state.rows.map(row => new Option(row.name, row.id)));
+        if (unlisted.length) {
+            select.options[1].dataset.noTranslit = '';   // ходимнинг маълумоти: лотинчаси автоматик ясалмайди
+        }
+
+        const original = current.row ? String(current.row.id) : '';
+        Object.assign(state, { ownId: '', original, originalSuffix: current.suffix, originalSuffixLatin: '' });
+        const keep = keepPick !== null && [...select.options].some(option => option.value === keepPick);
+        if (!keep && (state.unit.isOwn || current.suffix)) {
+            setPositionSuffix(current.suffix, '');   // бошқа бўлимдан ўтказишда олдин ёзилган «шогирди» қолади
+        }
+        state.picked = keep ? keepPick : original;
+        select.value = state.picked;
+        syncPositionSuffix();
+        showStaffPositionWarning('');
+        if (state.failed) {
+            showStaffPositionWarning('Лавозимлар рўйхати юкланмади. Саҳифани янгилаб, қайта уриниб кўринг.');
+        } else if (!listed.length) {
+            showStaffPositionWarning('Бу цехда штат лавозимлари йўқ. Олдин штат очинг.');
+        } else {
+            showStaffPositionWarning(positionChoiceProblem());
+        }
+    }
+
+    // Лотин тилида, «Шогиртлар»: лавозим ўзгарса, эскисининг лотинчаси янгисига ёпишмайди; қайтарилса — тикланади.
+    function syncApprenticeLatin() {
+        const { unit, employee } = staffPositionState;
+        if (!latinEdit || !unit.apprentices) {
+            return;
+        }
+        const field = document.getElementById('position_latin');
+        const own = squeezeSpaces(employee.position_latin);
+        if (positionChoiceChanged() && squeezeSpaces(field.value) === own) {
+            field.value = '';
+        } else if (!positionChoiceChanged() && !field.value) {
+            field.value = own;
+        }
     }
 
     function renderStaffPositions(keepPick) {
@@ -1070,12 +1146,14 @@
     function positionChoiceChanged() {
         const state = staffPositionState;
         return state.picked !== state.original || (Boolean(pickedStaffRow())
-            && (positionSuffix() !== state.originalSuffix || positionSuffixLatin() !== state.originalSuffixLatin));
+            && (positionSuffix() !== state.originalSuffix
+                || (!state.unit.apprentices && positionSuffixLatin() !== state.originalSuffixLatin)));
     }
 
     function onStaffPositionChange() {
         staffPositionState.picked = document.getElementById('staff_position_id').value;
         syncPositionSuffix();
+        syncApprenticeLatin();
         showStaffPositionWarning(positionChoiceChanged() ? positionChoiceProblem() : '');
     }
 
@@ -1099,13 +1177,16 @@
     function appendPositionForSave(formData) {
         const state = staffPositionState;
         const { employee, unit, picked } = state;
-        if (unit.noStaff) {
+        if (unit.noStaff && !unit.apprentices) {
             const field = document.getElementById(latinEdit ? 'position_latin' : 'position');
             formData.append(field.id, field.value);
             return '';
         }
         if (state.loading) {
             return 'Лавозимлар рўйхати юкланмоқда. Бироздан кейин қайта сақланг.';
+        }
+        if (unit.apprentices) {
+            return appendApprenticePosition(formData);
         }
         if (!unit.isOwn && employee.position && !picked) {
             return state.rows.length
@@ -1129,6 +1210,26 @@
         } else {
             formData.append('position', '');   // «Лавозим танланмаган»: ходим лавозимдан олинади
             formData.append('position_latin', '');
+        }
+        return '';
+    }
+
+    // «Шогиртлар» бўлими: лавозим матн билан юборилади («Токарь» + «шогирди») — штат қаторига бириктирилмайди.
+    function appendApprenticePosition(formData) {
+        const changed = positionChoiceChanged();
+        const problem = changed ? positionChoiceProblem() : '';
+        if (problem) {
+            showStaffPositionWarning(problem);
+            return problem;
+        }
+        if (changed) {
+            const row = pickedStaffRow();
+            formData.append('position', row ? `${squeezeSpaces(row.name)} ${positionSuffix()}`.trim() : '');
+        }
+        if (latinEdit) {
+            formData.append('position_latin', document.getElementById('position_latin').value);
+        } else if (changed) {
+            formData.append('position_latin', '');   // эски лавозимнинг лотинчаси янгисига ёпишмасин
         }
         return '';
     }

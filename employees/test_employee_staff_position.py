@@ -7,6 +7,7 @@ import re
 from decimal import Decimal
 
 from django.test import Client
+from rest_framework.test import APIClient
 
 from .latin import LANG_COOKIE
 from .models import Employee, Section
@@ -232,6 +233,45 @@ class ApprenticePositionTests(StaffPositionChoiceTestCase):
         self.assertEqual(latin(), '')   # эскисининг лотинчаси янгисига ёпишмайди
 
 
+class ApprenticeSectionPositionsTests(StaffPositionChoiceTestCase):
+    """«Шогиртлар» бўлимидаги ходим учун рўйхат: цехнинг барча штат лавозимлари (бўлимнинг ўз штати йўқ)."""
+
+    def names(self, department, client=None):
+        return (client or self.client).get(f'/api/template/staff/departments/{department.pk}/position-names/')
+
+    def test_all_positions_of_the_department_once_and_in_order(self):
+        apprentices = Section.objects.create(department=self.department, name='Шогиртлар')
+        self.make_position('Шогирд', 3, section=apprentices)            # штатсиз бўлимники — керак эмас
+        self.make_position('Омборчи', 1, department=self.other_department)
+        self.make_position('  токарь ', 1)                              # цехнинг ўзида ҳам бор
+        self.make_position('Аппаратчи', 1)
+        self.fitter.name_latin = 'Slesar'
+        self.fitter.save()
+
+        response = self.names(self.department)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [(item['name'], item['name_latin']) for item in response.json()['data']],
+            [('Аппаратчи', ''), ('Слесарь', 'Slesar'), ('Токарь', '')],
+        )
+
+    def test_only_admin_and_hr(self):
+        client = APIClient()
+        client.force_authenticate(self.regular)
+        self.assertEqual(self.names(self.department, client).status_code, 403)
+        self.assertEqual(self.client.get('/api/template/staff/departments/999999/position-names/').status_code, 404)
+
+    def test_the_position_is_saved_as_text_and_takes_no_place(self):
+        apprentices = Section.objects.create(department=self.department, name='Шогиртлар')
+        apprentice = self.make_employee('Мухандис технолог шогирти', self.department, apprentices)
+
+        response = self.patch(apprentice, section_id=apprentices.pk, position='Токарь шогирди', position_latin='')
+
+        self.assertEqual((response.status_code, response.json()['position']), (200, 'Токарь шогирди'))
+        self.assertEqual(collect_staff_stats().occupied_for(self.turner), 1)
+
+
 class EditPageTests(StaffPositionChoiceTestCase):
     def page(self, path, lang='cyrl'):
         web = Client(HTTP_HOST='192.168.101.6')
@@ -243,6 +283,7 @@ class EditPageTests(StaffPositionChoiceTestCase):
 
     def test_the_edit_page_has_the_list_in_both_languages(self):
         apprentices = Section.objects.create(department=self.department, name='Шогиртлар')
+        extra = Section.objects.create(department=self.department, name='Св.шт.')
         for lang in ('cyrl', 'latn'):
             html = self.page(f'/employees/{self.employee.slug}/edit/', lang)
             self.assertIn('<select id="staff_position_id"', html)
@@ -252,7 +293,7 @@ class EditPageTests(StaffPositionChoiceTestCase):
             payload = json.loads(re.search(r'<script id="employeePosition" type="application/json">(.*?)</script>', html, re.S).group(1))
             self.assertEqual(payload, {
                 'staff_position_id': self.turner.pk, 'position': 'Токарь', 'position_latin': '', 'department_id': self.department.pk,
-                'section_id': self.section.pk, 'staff_rate': 1, 'no_staff_section_ids': [apprentices.pk],
+                'section_id': self.section.pk, 'staff_rate': 1, 'no_staff_section_ids': [apprentices.pk, extra.pk], 'apprentice_section_ids': [apprentices.pk],
             })
 
     def test_the_view_page_shows_plain_text(self):

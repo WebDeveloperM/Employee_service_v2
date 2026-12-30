@@ -45,7 +45,8 @@ Qolgan sexlar `sort_order` o'sishi bo'yicha, teng bo'lsa nomi bo'yicha.
 - Lavozim tartibi shu sex/bo'limning shtat lavozimlari ro'yxatidagi o'ringa teng.
 - Xodimning `position` matni shtat lavozimi nomi bilan solishtiriladi. Katta-kichik harf va ortiqcha probellar hisobga olinmaydi: `"  Слесарь "` = `"слесарь"`.
 - Moslik **o'sha sex/bo'lim ichida** qidiriladi. Bo'limli xodim o'z bo'limi lavozimlari bilan, bo'limsiz xodim sexning o'z lavozimlari bilan solishtiriladi.
-- Shtatda yo'q lavozim ro'yxat oxirida turadi, ulardan keyin familiya tartibi.
+- Shtatda yo'q lavozim shtatdagilardan keyin turadi, ular orasida familiya tartibi.
+- **Shogird** (lavozimida `шогирд` yoki `шогирт` so'zi bor: "Муҳандис-технолог шогирди") o'z bo'limining **eng oxirida**, shtatda yo'q lavozimlardan ham keyin turadi. `шогирдлар…` ("Шогирдлар устаси") shogird hisoblanmaydi.
 - Shtat lavozimlari umuman yo'q bo'lsa, daraja o'tkazib yuboriladi (hamma lavozim bir xil).
 
 ## 3. Ma'lumot olish
@@ -73,6 +74,7 @@ from collections import defaultdict
 LEADERSHIP = re.compile(r'^\s*ра[хҳ]барият', re.IGNORECASE)
 PINNED = (LEADERSHIP, re.compile(r'^\s*20(?!\d)'))   # "Раҳбарият", "20-Цех…"
 NUMERIC_CODE = re.compile(r'^[0-9]{1,18}$')
+APPRENTICE = re.compile(r'шогир[дт](?!лар)', re.IGNORECASE)
 
 
 def norm(value):
@@ -129,7 +131,9 @@ def build_ranks(departments, sections, staff_positions):
 def order_key(employee, department_rank, section_rank, position_rank):
     department = department_rank.get(employee['department_id'], len(department_rank))
     section = -1 if not employee['section_id'] else section_rank.get(employee['section_id'], len(section_rank))
-    if position_rank:
+    if APPRENTICE.search(employee['position'] or ''):
+        position = len(position_rank) + 1            # shogird: bo'limining eng oxirida
+    elif position_rank:
         unit = unit_of(employee['department_id'], employee['section_id'])
         position = position_rank.get((unit, norm(employee['position'])), len(position_rank))
     else:

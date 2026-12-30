@@ -98,6 +98,23 @@ def is_no_staff_section_name(name):
     return bool(NO_STAFF_ABBREVIATION.match(normalized.translate(LATIN_LOOKALIKES)))
 
 
+def is_apprentice_section_name(name):
+    """«Шогиртлар» бўлими: штати йўқ, лекин «Св.шт.» дан фарқли — лавозими цех штатидаги лавозим + «шогирди» бўлиб ёзилади."""
+    return normalize_position(name).startswith(NO_STAFF_SECTION_PREFIXES)
+
+
+def department_position_names(department):
+    """Цехнинг (барча бўлимлари билан) штат лавозимлари такрорсиз, алифбо бўйича: «Шогиртлар» бўлими ходими учун рўйхат."""
+    latin_names = position_latin_names()
+    names = {}
+    for position in StaffPosition.objects.filter(department=department).select_related('section').order_by('id'):
+        if position.section_id and is_no_staff_section_name(position.section.name):
+            continue
+        item = names.setdefault(normalize_position(position.name), {'id': position.pk, 'name': position.name, 'name_latin': ''})
+        item['name_latin'] = item['name_latin'] or staff_position_latin(position, latin_names)
+    return sorted(names.values(), key=lambda item: normalize_position(item['name']))
+
+
 def no_staff_section_ids(section_ids):
     """Какие из отделов section_ids — без штата (по названию)."""
     names = Section.objects.filter(pk__in=section_ids).values_list('id', 'name')
@@ -369,6 +386,10 @@ def staff_vacancy_problem(position, rate):
 APPRENTICE_WORD = re.compile(r'шогир[дт]', re.IGNORECASE)
 
 
+# Рўйхатдаги тартиб учун: «Токарь шогирди», «Услубчи шогирд» — шогирд; «Шогирдлар устаси» — оддий ходим.
+APPRENTICE_POSITION = re.compile(r'шогир[дт](?!лар)', re.IGNORECASE)
+
+
 def apprentice_position(position, suffix, suffix_latin=''):
     """Шогирднинг лавозими: (номи, лотинчаси) — штат лавозими + қўшимча. Хато — ValueError, матни фойдаланувчи учун."""
     if not APPRENTICE_WORD.search(suffix):
@@ -480,7 +501,7 @@ class StaffTreeOrder:
 
     Сверху вниз: цеха в порядке дерева (Раҳбарият, 20-Цех, дальше по sort_order); внутри цеха —
     сначала сотрудники самого цеха, затем отделы в порядке дерева («ID отдела», вложенные сразу
-    после родителя); внутри единицы — по порядку штатных должностей, затем остальные.
+    после родителя); внутри единицы — по порядку штатных должностей, затем остальные, в самом конце — шогирды.
     Сотрудники с одинаковым местом остаются в том порядке, в каком пришли из базы (по фамилии),
     потому что сортировка устойчивая.
     """
@@ -517,7 +538,9 @@ class StaffTreeOrder:
     def key(self, department_id, section_id, position):
         department = self.department_rank.get(department_id, self.unranked_department)
         section = -1 if not section_id else self.section_rank.get(section_id, self.unranked_section)
-        if self.position_rank:
+        if APPRENTICE_POSITION.search(position or ''):
+            rank = self.unranked_position + 1   # шогирд — бўлимининг энг охирида, штатда йўқ лавозимлардан ҳам кейин
+        elif self.position_rank:
             matched = self.position_rank.get((position_unit(department_id, section_id), normalize_position(position)))
             rank = self.unranked_position if matched is None else matched
         else:

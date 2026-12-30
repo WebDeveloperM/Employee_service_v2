@@ -22,9 +22,11 @@ from .staff import (
     assign_employee_to_section,
     build_staff_tree,
     collect_staff_stats,
+    department_position_names,
     employee_rate,
     employees_of_position,
     format_rate,
+    is_apprentice_section_name,
     is_no_staff_section_name,
     occupied_rate,
     parse_staff_rate,
@@ -110,6 +112,7 @@ def section_unit_payload(section):
         'boss_full_name': '',
         # Штат ажратилмайдиган бўлим («Шогиртлар»): ходимлар рўйхати лавозимларсиз кўрсатилади.
         'no_staff': is_no_staff_section_name(section.name),
+        'apprentices': is_apprentice_section_name(section.name),
     }
 
 
@@ -260,6 +263,15 @@ class StaffPositionListCreateTemplateView(generics.ListCreateAPIView):
             'message': 'Лавозим муваффақиятли қўшилди',
             'data': serializer.data,
         }, status=status.HTTP_201_CREATED)
+
+
+class DepartmentPositionNamesTemplateView(APIView):
+    """GET: цехнинг барча штат лавозимлари (бўлимлари билан, такрорсиз) — «Шогиртлар» бўлими ходимининг карточкаси учун."""
+
+    permission_classes = STAFF_PERMISSIONS
+
+    def get(self, request, pk, *args, **kwargs):
+        return Response({'success': True, 'data': department_position_names(get_object_or_404(Department, pk=pk))})
 
 
 class StaffPositionDetailTemplateView(generics.RetrieveUpdateDestroyAPIView):
