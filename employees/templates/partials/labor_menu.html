@@ -1,0 +1,65 @@
+{# «Меҳнат муносабатлари» — таҳрирлаш саҳифасидаги буйруқ амаллари битта очиладиган рўйхатда. Ойналари: transfer_modal, vacation_modal, dismiss_modal, order_history_modal. #}
+<div id="laborMenu" class="relative">
+    <button type="button" id="laborMenuButton" onclick="toggleLaborMenu()" aria-expanded="false" aria-controls="laborMenuList"
+        class="inline-flex items-center gap-3 rounded-2xl bg-[var(--info)] px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-500/20">
+        <i class="fas fa-briefcase"></i>
+        Меҳнат муносабатлари
+        <i id="laborMenuChevron" class="fas fa-chevron-down text-xs"></i>
+    </button>
+    {# Рўйхатдаги тугма босилса, ойнаси очилади ва рўйхат ёпилади. #}
+    <div id="laborMenuList" onclick="toggleLaborMenu(false)"
+        class="absolute left-0 top-full z-30 mt-2 hidden w-80 rounded-2xl xl:w-96 border border-slate-200 bg-white p-2 shadow-xl xl:left-auto xl:right-0">
+        <button type="button" id="openTransferModalButton" onclick="openTransferModal()"
+            class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-50">
+            <i class="fas fa-right-left w-5 text-center text-[var(--info)]"></i>
+            Бошқа ишга ўтказиш
+        </button>
+        {% if vacation %}
+        <button type="button" id="openVacationReturnButton" onclick="openVacationModal('return')"
+            class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-50">
+            <i class="fas fa-rotate-left w-5 text-center text-emerald-700"></i>
+            {% if vacation.kind == 'planned' %}Меҳнат таътилини бекор қилиш{% else %}Меҳнат таътилидан қайтариш{% endif %}
+        </button>
+        {% else %}
+        <button type="button" id="openVacationGrantButton" onclick="openVacationModal('grant')"
+            class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-50">
+            <i class="fas fa-umbrella-beach w-5 text-center text-amber-700"></i>
+            Меҳнат таътилига чиқариш
+        </button>
+        {% endif %}
+        <button type="button" id="openDismissModalButton" onclick="openDismissModal(this.dataset)"
+            data-id="{{ employee.id }}" data-name="{{ employee }}" data-tabel="{{ employee.tabel_number|default:'' }}"
+            class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold text-red-600 hover:bg-red-50">
+            <i class="fas fa-user-slash w-5 text-center"></i>
+            Меҳнат шартномасини бекор қилиш
+        </button>
+        <button type="button" id="openOrderHistoryButton" onclick="toggleOrderHistory(true)"
+            class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-50">
+            <i class="fas fa-clock-rotate-left w-5 text-center text-slate-500"></i>
+            Буйруқлар тарихи
+            <span class="ml-auto rounded-full bg-slate-100 px-2 text-xs font-bold text-slate-600">{{ order_history|length }}</span>
+        </button>
+    </div>
+</div>
+<script>
+    function toggleLaborMenu(forceOpen) {
+        const list = document.getElementById('laborMenuList');
+        const open = typeof forceOpen === 'boolean' ? forceOpen : list.classList.contains('hidden');
+        list.classList.toggle('hidden', !open);
+        document.getElementById('laborMenuButton').setAttribute('aria-expanded', String(open));
+        const chevron = document.getElementById('laborMenuChevron');
+        chevron.classList.toggle('fa-chevron-down', !open);
+        chevron.classList.toggle('fa-chevron-up', open);
+    }
+
+    document.addEventListener('click', event => {
+        if (!document.getElementById('laborMenu').contains(event.target)) {
+            toggleLaborMenu(false);
+        }
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            toggleLaborMenu(false);
+        }
+    });
+</script>

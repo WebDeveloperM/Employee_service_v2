@@ -88,6 +88,18 @@ class GrantTests(VacationTestCase):
         self.assertLess(page.index('id="openTransferModalButton"'), page.index('id="openVacationReturnButton"'))
         self.assertLess(page.index('id="openVacationReturnButton"'), page.index('id="openDismissModalButton"'))
 
+    def test_the_actions_are_in_the_labor_menu(self):
+        page = self.html()
+        menu = page[page.index('id="laborMenuList"'):]
+        places = [menu.index(f'id="{name}"') for name in (
+            'openTransferModalButton', 'openVacationGrantButton', 'openDismissModalButton', 'openOrderHistoryButton',
+        )]
+        self.assertEqual(places, sorted(places))
+        self.assertEqual(page.count('id="openOrderHistoryButton"'), 1)
+        view = self.html('')   # кўриш саҳифасида амаллар йўқ, буйруқлар тарихи алоҳида тугма
+        self.assertNotIn('id="laborMenu"', view)
+        self.assertIn('id="openOrderHistoryButton"', view)
+
     def test_wrong_dates_are_refused(self):
         for fields, text in (
             ({'start': '10/01/2027', 'end': '09/01/2027'}, 'Бошланиш санасидан олдин'),
