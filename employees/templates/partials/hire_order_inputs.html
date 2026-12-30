@@ -1,0 +1,24 @@
+{% comment %}
+Ишга қабул қилиш буйруғи (рақами ва санаси): ходимни кўриш, таҳрирлаш ва қўшиш саҳифаларида умумий, «Иш» картасининг
+битта катагида ёнма-ён. Фақат администратор ва HR кўради, API жавобларида йўқ (паспорт майдонлари каби).
+readonly=True — кўриш саҳифаси. Саҳифага vendor/imask керак.
+{% endcomment %}
+<div class="grid grid-cols-2 gap-4">
+    <div>
+        <div class="mb-2 flex h-8 items-center">
+            <label class="block text-sm font-bold text-slate-700" for="hire_order_number">Буйруқ рақами</label>
+        </div>
+        <input type="text" id="hire_order_number" value="{{ employee.hire_order_number|default_if_none:'' }}" maxlength="50" class="table-filter" placeholder="№" autocomplete="off" title="Ишга қабул қилиш буйруғининг рақами" {% if readonly %}disabled{% endif %}>
+    </div>
+    <div>
+        <div class="mb-2 flex h-8 items-center">
+            <label class="block text-sm font-bold text-slate-700" for="hire_order_date">Буйруқ санаси</label>
+        </div>
+        <input type="text" id="hire_order_date" value="{{ employee.hire_order_date|date:'d/m/Y' }}" class="table-filter" placeholder="кк/оо/йййй" inputmode="numeric" autocomplete="off" title="Ишга қабул қилиш буйруғининг санаси" {% if readonly %}disabled{% endif %}>
+    </div>
+</div>
+{% if not readonly %}
+<script>
+    document.addEventListener('DOMContentLoaded', () => IMask(document.getElementById('hire_order_date'), { mask: '00/00/0000' }));
+</script>
+{% endif %}

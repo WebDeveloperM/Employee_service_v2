@@ -279,6 +279,9 @@ class Employee(models.Model):
     # Разряд: 1–2 хонали рақам, охирида ихтиёрий «*» (масалан, 4, 12, 12*). NULL — разряд йўқ.
     grade = models.CharField(max_length=10, null=True, blank=True, verbose_name='Даража (разряд)')
     date_of_employment = models.DateField(null=True, blank=True, verbose_name='Ишга қабул қилинган сана')
+    # Ишга қабул қилиш буйруғи: паспорт каби фақат администратор ва HR саҳифаларида (EmployeeSerializer: write_only).
+    hire_order_number = models.CharField(max_length=50, blank=True, default='', verbose_name='Ишга қабул қилиш буйруғи рақами')
+    hire_order_date = models.DateField(null=True, blank=True, verbose_name='Ишга қабул қилиш буйруғи санаси')
     date_of_change_position = models.DateField(null=True, blank=True, verbose_name='Лавозим ўзгарган сана')
     slug = models.SlugField(unique=True, blank=True, verbose_name='URL номи (slug)')
     is_active = models.BooleanField(default=True, verbose_name='Фаол')

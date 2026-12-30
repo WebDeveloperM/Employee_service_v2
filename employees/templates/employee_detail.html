@@ -386,7 +386,8 @@
                             {% endfor %}
                         </select>
                     </div>
-
+                    {% if employee_documents and page_mode == 'edit' %}{% include 'partials/hire_order_inputs.html' %}
+                    {% elif employee_documents %}{% include 'partials/hire_order_inputs.html' with readonly=True %}{% endif %}
                 </div>
 
                 {% if request.user.profile.role != 'user' %}
@@ -1645,7 +1646,7 @@
         setLoading(saveButton, true, 'Сақланмоқда...');
 
         const formData = new FormData();
-        ['tabel_number', 'passport_series', 'passport_number', 'gender', 'date_of_birth', 'grade', 'boss_full_name', 'special_clothing_size', 'shoe_size', 'jacket_size', 'tshirt_size', 'date_of_employment', 'work_schedule_id', 'position_category_id', 'employee_category_id', 'phone_number_1', 'phone_number_2', 'login'].forEach(id => {
+        ['tabel_number', 'passport_series', 'passport_number', 'gender', 'date_of_birth', 'grade', 'boss_full_name', 'special_clothing_size', 'shoe_size', 'jacket_size', 'tshirt_size', 'date_of_employment', 'hire_order_number', 'hire_order_date', 'work_schedule_id', 'position_category_id', 'employee_category_id', 'phone_number_1', 'phone_number_2', 'login'].forEach(id => {
             formData.append(id, document.getElementById(id).value);
         });
         // Исм: саҳифада фақат сайт тилидаги алифбодагиси бор (кирилл тилида кириллчаси, лотин тилида лотинчаси).

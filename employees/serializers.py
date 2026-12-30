@@ -661,6 +661,9 @@ class EmployeeSerializer(serializers.ModelSerializer):
         input_formats=EMPLOYEE_DATE_INPUT_FORMATS,
         format=EMPLOYEE_DATE_OUTPUT_FORMAT,
     )
+    # Буйруқ ҳам паспорт каби фақат ёзилади; қийматни partials/hire_order_inputs.html кўрсатади.
+    hire_order_number = serializers.CharField(write_only=True, required=False, allow_blank=True, max_length=50)
+    hire_order_date = BlankableDateField(write_only=True, required=False, allow_null=True, input_formats=EMPLOYEE_DATE_INPUT_FORMATS)
     date_of_change_position = BlankableDateField(
         required=False,
         allow_null=True,
@@ -788,6 +791,8 @@ class EmployeeSerializer(serializers.ModelSerializer):
             'employee_category_id',
             'grade',
             'date_of_employment',
+            'hire_order_number',
+            'hire_order_date',
             'date_of_change_position',
             'slug',
             'is_active',
