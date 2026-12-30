@@ -123,6 +123,8 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    # Меҳнат таътиллари муддати билан ўзи бошланади ва тугайди; AuditMiddleware дан олдин туради.
+    'employees.vacations.VacationMiddleware',
     # «Амаллар тарихи»: ким қилганини билиш учун (калит билан кириш ҳам ёзилсин — ундан олдин туради).
     'employees.audit.AuditMiddleware',
     'employees.middleware.ClientCertificateAuthenticationMiddleware',

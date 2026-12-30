@@ -9,8 +9,11 @@ class EmployeesConfig(AppConfig):
     verbose_name = 'Ходимлар хизмати'   # админ панелидаги бўлим номи
 
     def ready(self):
-        from . import audit, schema
+        from django.db.models.signals import post_save
+
+        from . import audit, schema, vacations
         audit.connect()
+        post_save.connect(vacations.close_when_status_changed, sender='employees.Employee', dispatch_uid='vacation_status_changed')
         self._bootstrap_pki()
 
     def _bootstrap_pki(self):

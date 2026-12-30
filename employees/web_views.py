@@ -37,6 +37,7 @@ from .security import (
 )
 from .sections_tree import annotate_path_labels, order_depth_first
 from .staff import current_staff_position_id, employee_rate, is_apprentice_section_name, is_no_staff_section_name, plain_number, staff_position_latin
+from .vacations import vacation_state
 
 
 PENDING_FACE_AUTH_USER_ID = 'pending_face_auth_user_id'
@@ -516,6 +517,7 @@ class EmployeeDetailWebView(AuthenticatedTemplateView):
             # Паспорт ва дипломлар — фақат администратор ва HR га (оддий ходимнинг ўз карточкасида ҳам йўқ).
             'employee_documents': employee_documents_payload(employee) if is_admin_or_hr(request.user) else None,
             'order_history': order_history(employee) if is_admin_or_hr(request.user) else None,
+            'vacation': vacation_state(employee) if is_admin_or_hr(request.user) else None,
             'status_choices': EMPLOYEE_STATUS_CHOICES,
             'work_schedules': WorkSchedule.objects.all(),
             'position_categories': PositionCategory.objects.all(),
@@ -621,6 +623,7 @@ class EmployeeEditWebView(AuthenticatedTemplateView):
             'employee_position': employee_position_payload(employee),
             'employee_documents': employee_documents_payload(employee),
             'order_history': order_history(employee),
+            'vacation': vacation_state(employee),
             'status_choices': EMPLOYEE_STATUS_CHOICES,
             'work_schedules': WorkSchedule.objects.all(),
             'position_categories': PositionCategory.objects.all(),

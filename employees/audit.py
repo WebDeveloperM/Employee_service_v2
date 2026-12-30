@@ -9,6 +9,7 @@
 - Парол, калит ва шунга ўхшаш қийматлар ёзилмайди — фақат ўзгаргани (SECRET).
 - queryset.update() ва bulk_update() сигнал бермайди: уларни bulk_update() / record() билан алоҳида ёзинг.
 """
+from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import date, datetime
 from decimal import Decimal
@@ -23,7 +24,7 @@ from .authentication import ServiceApiUser
 from .models import (
     AUDIT_ROLE_SERVICE, AUDIT_ROLE_SYSTEM, AuditLog, BnpzIdClient, Department, Employee, EmployeeArchive,
     EmployeeBaseImageChangeLog, EmployeeCategory, EmployeeCertificate, EmployeeDocument, EmployeePastEmployment,
-    EmployeeReplacement, EmployeeTransfer, PositionCategory, ROLE_ADMIN, Section, StaffPosition, Timekeeper, UserProfile,
+    EmployeeReplacement, EmployeeTransfer, EmployeeVacation, PositionCategory, ROLE_ADMIN, Section, StaffPosition, Timekeeper, UserProfile,
     WorkSchedule,
 )
 from .security import client_ip
@@ -82,6 +83,22 @@ class AuditMiddleware:
             return self.get_response(request)
         finally:
             _context.reset(token)
+
+
+@contextmanager
+def system_context():
+    """Сервернинг ўз амали (масалан, таътил муддати тугади): битта объектга битта ёзув, ким — «Сервер»."""
+    token = _context.set(RequestContext(None))
+    try:
+        yield
+    finally:
+        _context.reset(token)
+
+
+def current_username():
+    """Ҳозирги сўровни юборган фойдаланувчи; сервис калити ёки сервернинг ўзи бўлса — бўш."""
+    context = _context.get()
+    return actor_fields(context.request if context else None)['username']
 
 
 def user_fields(user):
@@ -391,6 +408,19 @@ def archive_saved(sender, instance, created, raw=False, **kwargs):
         track_employee(instance.employee_id, 'dismiss', [dismissed, *order_changes(instance)])
 
 
+def vacation_saved(sender, instance, created, raw=False, update_fields=None, **kwargs):
+    if raw:
+        return
+    if created:
+        track_employee(instance.employee_id, 'vacation', [
+            *order_changes(instance), new_value('Таътил бошланиши', instance, 'start_date'), new_value('Таътил тугаши', instance, 'end_date'),
+        ])
+    elif 'closed_at' in (update_fields or ()) and not instance.employee.is_deleted:   # ишдан бўшаганда амалнинг ўзи ёзилади
+        returned = [new_value('Ишга қайтган сана', instance, 'returned_date')] if instance.returned_date else []
+        note = '' if returned else 'Муддати тугади' if instance.is_started else 'Бошланмасдан бекор қилинди'
+        track_employee(instance.employee_id, 'vacation_end', returned, note)
+
+
 def rehired(sender, instance, created, raw=False, **kwargs):
     if created and not raw:
         track_employee(instance.employee_id, 'rehire', [])
@@ -498,6 +528,7 @@ def connect():
         (post_save, EmployeeTransfer, transfer_saved),
         (post_save, EmployeeArchive, archive_saved),
         (post_save, EmployeePastEmployment, rehired),
+        (post_save, EmployeeVacation, vacation_saved),
         (post_save, EmployeeDocument, document_saved),
         (post_delete, EmployeeDocument, document_deleted),
         (post_save, EmployeeReplacement, replacement_saved),

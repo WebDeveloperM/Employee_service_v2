@@ -239,6 +239,7 @@ class EmployeeReadTests(ApiTestBase):
 
         for number in range(110, 113):
             make_employee(number, self.dept_a, section=self.dept_a_section)
+        queries()   # кундаги биринчи сўров: таътилларни ҳам текширади (VacationMiddleware)
         few = queries()
         for number in range(120, 140):
             make_employee(number, self.dept_a, section=self.dept_a_section)

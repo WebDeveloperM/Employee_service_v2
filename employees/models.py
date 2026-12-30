@@ -432,6 +432,41 @@ class EmployeePastEmployment(models.Model):
         return f'{self.employee} — {self.dismissal_date:%d.%m.%Y} гача'
 
 
+class EmployeeVacation(models.Model):
+    """Буйруқ билан берилган меҳнат таътили («Меҳнат таътилига чиқариш» тугмаси). Ҳар бири — алоҳида ёзув (employees/vacations.py).
+
+    Таътил давомида Employee.work_status = vacation. closed_at бўш — таътил ҳали тугамаган (ёки бошланмаган).
+    """
+
+    employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='vacations', verbose_name='Ходим')
+    order_number = models.CharField(max_length=50, verbose_name='Буйруқ рақами')
+    order_date = models.DateField(verbose_name='Буйруқ санаси')
+    start_date = models.DateField(verbose_name='Таътил бошланиши')
+    end_date = models.DateField(verbose_name='Таътил тугаши')   # охирги куни: ходим эртасига ишга чиқади
+    is_started = models.BooleanField(default=False, verbose_name='Бошланган')
+    previous_status = models.CharField(max_length=20, blank=True, default='', verbose_name='Таътилдан олдинги ҳолати')
+    returned_date = models.DateField(null=True, blank=True, verbose_name='Муддатидан олдин ишга қайтган сана')
+    closed_at = models.DateTimeField(null=True, blank=True, verbose_name='Якунланган')
+    closed_by_username = models.CharField(max_length=150, blank=True, default='', verbose_name='Ким якунлаган')
+    granted_by_username = models.CharField(max_length=150, blank=True, default='', verbose_name='Ким расмийлаштирган')
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name='Расмийлаштирилган')
+
+    class Meta:
+        ordering = ['id']
+        verbose_name = 'Меҳнат таътили'
+        verbose_name_plural = 'Меҳнат таътиллари'
+        constraints = [
+            models.UniqueConstraint(fields=['employee'], condition=models.Q(closed_at__isnull=True), name='employee_one_open_vacation'),
+        ]
+
+    def __str__(self):
+        return f'{self.employee} — {self.start_date:%d.%m.%Y}–{self.end_date:%d.%m.%Y}'
+
+    @property
+    def days(self):
+        return (self.end_date - self.start_date).days + 1
+
+
 class BnpzIdClient(models.Model):
     client_id = models.CharField(max_length=100, unique=True, verbose_name='Мижоз ID си')
     name = models.CharField(max_length=200, verbose_name='Номи')
@@ -607,6 +642,8 @@ AUDIT_ACTION_CHOICES = [
     ('transfer', 'Бошқа ишга ўтказилди'),
     ('dismiss', 'Меҳнат шартномаси бекор қилинди'),
     ('rehire', 'Қайта ишга қабул қилинди'),
+    ('vacation', 'Меҳнат таътилига чиқарилди'),
+    ('vacation_end', 'Меҳнат таътили якунланди'),
     ('login', 'Тизимга кирди'),
     ('logout', 'Тизимдан чиқди'),
     ('login_failed', 'Кириш уриниши: парол нотўғри'),

@@ -125,6 +125,7 @@ class ListAndDetailTests(AssignmentApiBase):
                 self.assertEqual(self.api.get(BASE + '/').status_code, 200)
             return len(context.captured_queries)
 
+        queries()   # кундаги биринчи сўров: таътилларни ҳам текширади (VacationMiddleware)
         few = queries()
         for number in range(10, 30):
             Department.objects.create(name=f'{number}-Цех Тест', sort_order=number)

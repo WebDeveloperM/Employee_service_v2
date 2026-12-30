@@ -40,7 +40,7 @@
 <section class="space-y-6">
     <div class="panel-card rounded-[28px] p-6 lg:p-8">
         <div class="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
-            <div>
+            <div class="shrink-0">
                 <a href="{% if archive_record %}/report/{% else %}/employees/{% endif %}"
                     class="mb-4 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">
                     <i class="fas fa-arrow-left"></i>
@@ -51,6 +51,7 @@
                     {% if page_mode == 'edit' %}Ходимни таҳрирлаш{% else %}Ходимни кўриш{% endif %}
                 </h2>
                 <p class="mt-2 text-sm text-slate-500">{{ employee }}</p>
+                {% if vacation %}{% include 'partials/vacation_banner.html' %}{% endif %}
             </div>
             <div class="flex flex-wrap gap-3 xl:justify-end">
                 {% if order_history %}
@@ -74,6 +75,19 @@
                     <i class="fas fa-right-left"></i>
                     Бошқа ишга ўтказиш
                 </button>
+                {% if vacation %}
+                <button type="button" id="openVacationReturnButton" onclick="openVacationModal('return')"
+                    class="inline-flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-3 text-sm font-bold text-emerald-700">
+                    <i class="fas fa-rotate-left"></i>
+                    {% if vacation.kind == 'planned' %}Меҳнат таътилини бекор қилиш{% else %}Меҳнат таътилидан қайтариш{% endif %}
+                </button>
+                {% else %}
+                <button type="button" id="openVacationGrantButton" onclick="openVacationModal('grant')"
+                    class="inline-flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3 text-sm font-bold text-amber-700">
+                    <i class="fas fa-umbrella-beach"></i>
+                    Меҳнат таътилига чиқариш
+                </button>
+                {% endif %}
                 <button type="button" id="openDismissModalButton" onclick="openDismissModal(this.dataset)"
                     data-id="{{ employee.id }}" data-name="{{ employee }}" data-tabel="{{ employee.tabel_number|default:'' }}"
                     class="inline-flex items-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-5 py-3 text-sm font-bold text-red-600">
@@ -301,6 +315,11 @@
                             </div>
                             {% endif %}
                         </div>
+                        {% if page_mode == 'edit' and not can_edit_sizes_only %}
+                        {# Таътилга тугма билан чиқарилганда ҳолат бу ерда танланмайди: ўринбосар ойнаси шу ҳаволадан очилади. #}
+                        <button type="button" id="assignReplacementButton" onclick="openReplacementModal()"
+                            class="mt-2 text-xs font-bold text-[var(--info)] hover:underline{% if replacement or employee.status_key == 'working' %} hidden{% endif %}">Ўринбосар тайинлаш</button>
+                        {% endif %}
                         {% endwith %}
                     </div>
                     <div>
@@ -516,6 +535,7 @@
 
     {% if page_mode == 'edit' and not can_edit_sizes_only %}
     {% include 'partials/dismiss_modal.html' %}
+    {% include 'partials/vacation_modal.html' %}
     {% include 'partials/transfer_modal.html' %}
 
     <div id="replacementModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 px-4"
@@ -742,6 +762,7 @@
         const working = document.getElementById('employee_status').value === 'working';
         document.getElementById('replacementSummaryName').textContent = replacementState.label;
         box.classList.toggle('hidden', working || !replacementState.id);
+        document.getElementById('assignReplacementButton')?.classList.toggle('hidden', working || Boolean(replacementState.id));
     }
 
     function onEmployeeStatusChange() {

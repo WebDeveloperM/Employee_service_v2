@@ -248,6 +248,7 @@ class ReportTests(ArchiveTestCase):
                          (False, '20/12/2026', '', '1 цех', 'Юридик бўлим'))
 
     def test_the_number_of_queries_does_not_grow(self):
+        self.found(status='all')   # кундаги биринчи сўров: таътилларни ҳам текширади (VacationMiddleware)
         with CaptureQueriesContext(connection) as before:
             self.found(status='all')
         for _ in range(3):

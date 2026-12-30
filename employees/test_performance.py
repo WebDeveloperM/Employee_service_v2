@@ -293,6 +293,7 @@ class QueryCountTests(TempMediaMixin, TestCase):
             user = User.objects.create_user(username=f'qc_user{index}', password='x')
             UserProfile.objects.create(user=user, role=ROLE_USER)
             self.make_employee(5300 + index, user=user)
+        self.count(client, '/api/template/users/?page_size=100')   # кундаги биринчи сўров: таътилларни ҳам текширади (VacationMiddleware)
         few = self.count(client, '/api/template/users/?page_size=100')
         for index in range(3, 15):
             user = User.objects.create_user(username=f'qc_user{index}', password='x')
@@ -317,6 +318,7 @@ class QueryCountTests(TempMediaMixin, TestCase):
                 self.make_employee(5401 + index, department=department, user=user, photo=False)
 
         add_staff(0, 2)
+        self.count(client, url)   # кундаги биринчи сўров: таътилларни ҳам текширади (VacationMiddleware)
         few = self.count(client, url)
         add_staff(2, 14)
         self.assertEqual(self.count(client, url), few)
