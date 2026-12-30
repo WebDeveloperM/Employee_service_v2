@@ -254,10 +254,15 @@
                         </select>
                     </div>
                     <div>
-                        <div class="mb-2 flex h-8 items-center"><label class="block text-sm font-bold text-slate-700">Цех раҳбари</label></div>
+                        <label class="mb-2 block text-sm font-bold text-slate-700">Цех раҳбари</label>
                         <input type="text" id="boss_full_name" value="{{ employee.department.boss_full_name|default_if_none:'' }}" class="table-filter" {% if page_mode == 'view' or can_edit_sizes_only %}disabled{% endif %}>
                     </div>
                     <div>
+                        <label class="mb-2 block text-sm font-bold text-slate-700">Даража (разряд)</label>
+                        <input type="text" id="grade" maxlength="3" inputmode="tel" autocomplete="off" oninput="this.value = this.value.replace(/[^0-9*]/g, '')" value="{{ employee.grade|default_if_none:'' }}" title="Рақам, охирида «*» бўлиши мумкин: 12 ёки 12*" class="table-filter" placeholder="№" {% if page_mode == 'view' or can_edit_sizes_only %}disabled{% endif %}>
+                    </div>
+                    {# Лавозим номлари узун: бутун қаторни эгаллайди. #}
+                    <div class="md:col-span-2">
                         <div class="mb-2 flex h-8 items-center justify-between gap-3">
                             <label class="block text-sm font-bold text-slate-700">Лавозим</label>
                             {% if page_mode == 'edit' and not can_edit_sizes_only %}
@@ -278,7 +283,7 @@
                                 </select>
                             </div>
                             {# Шогирд: танланган лавозимдан кейинги матн («Иш юритувчи» + «шогирди»). Лавозим танлангандагина кўринади. #}
-                            <div id="positionSuffixFields" class="hidden min-w-0 flex-1 space-y-2">
+                            <div id="positionSuffixFields" class="hidden w-32 shrink-0 space-y-2">
                                 <input type="text" id="position_suffix" maxlength="100" class="table-filter" placeholder="шогирди" aria-label="Шогирд учун қўшимча матн"
                                     title="Шогирд бўлса, «шогирди» деб ёзинг. Оддий ходим учун бўш қолдиринг." autocomplete="off" oninput="onPositionSuffixInput()" onchange="onStaffPositionChange()">
                                 {% if latin_edit %}
@@ -301,15 +306,11 @@
                         {% endif %}
                     </div>
                     <div>
-                        <label class="mb-2 block text-sm font-bold text-slate-700">Даража (разряд)</label>
-                        <input type="text" id="grade" maxlength="3" inputmode="tel" autocomplete="off" oninput="this.value = this.value.replace(/[^0-9*]/g, '')" value="{{ employee.grade|default_if_none:'' }}" title="Рақам, охирида «*» бўлиши мумкин: 12 ёки 12*" class="table-filter" placeholder="№" {% if page_mode == 'view' or can_edit_sizes_only %}disabled{% endif %}>
-                    </div>
-                    <div>
                         <label class="mb-2 block text-sm font-bold text-slate-700">Ишга қабул қилинган сана</label>
                         <input type="text" id="date_of_employment" value="{{ employee.date_of_employment|date:'d/m/Y' }}" class="table-filter" placeholder="кк/оо/йййй" inputmode="numeric" {% if page_mode == 'view' or can_edit_sizes_only %}disabled{% endif %}>
                     </div>
                     <div>
-                        <div class="mb-2 flex h-8 items-center"><label class="block text-sm font-bold text-slate-700">Ҳолати</label></div>
+                        <label class="mb-2 block text-sm font-bold text-slate-700">Ҳолати</label>
                         {# Фаол + иш ҳолатлари (таътил, хизмат сафари, касаллик, бола парвариши) + Фаол эмас. Сақлашда is_active ва work_status га ажратилади. #}
                         <select id="employee_status" class="table-filter" {% if page_mode == 'view' or can_edit_sizes_only %}disabled{% else %}onchange="onEmployeeStatusChange()"{% endif %}>
                             {% for value, label in status_choices %}
