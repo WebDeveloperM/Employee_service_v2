@@ -1,0 +1,40 @@
+{# Сана майдони: кк/оо/йййй маскаси ва ичида ўнгда календарь тугмаси. Ходим қўшиш ва таҳрирлаш саҳифалари; vendor/imask керак. #}
+<script>
+    // Календарь — браузерники (type="date"): кўринмас майдон матнли майдон билан қиймат алмашади.
+    function attachDateInput(id, { pastOnly = false } = {}) {
+        const input = document.getElementById(id);
+        const mask = IMask(input, { mask: '00/00/0000' });
+        if (input.disabled) {
+            return;   // кўриш саҳифаси
+        }
+        input.autocomplete = 'off';   // браузернинг эски қийматлар рўйхати календарни тўсмасин
+        input.style.paddingRight = '2.25rem';
+        const box = document.createElement('div');
+        box.className = 'relative';
+        input.replaceWith(box);
+        box.append(input);
+        box.insertAdjacentHTML('beforeend', `
+            <input type="date" id="${id}Picker" min="1930-01-01" tabindex="-1" aria-hidden="true" class="pointer-events-none absolute inset-y-0 right-0 h-full w-10" style="opacity: 0">
+            <button type="button" id="${id}Calendar" class="absolute inset-y-0 right-0 text-slate-400 hover:text-slate-700" style="width: 2.25rem" title="Календарь" aria-label="Календарь"><i class="fas fa-calendar-alt"></i></button>`);
+
+        const picker = document.getElementById(`${id}Picker`);
+        document.getElementById(`${id}Calendar`).addEventListener('click', () => {
+            if (pastOnly) {
+                const now = new Date();
+                picker.max = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(part => String(part).padStart(2, '0')).join('-');
+            }
+            picker.value = mask.value.split('/').reverse().join('-');   // чала сана — бўш қиймат
+            if (!picker.checkValidity()) {
+                picker.value = '';   // чегарадан ташқари сана формани юборишга халақит бермасин
+            }
+            if (picker.showPicker) {
+                picker.showPicker();
+            } else {
+                picker.focus();
+            }
+        });
+        picker.addEventListener('change', () => {
+            mask.value = picker.value.split('-').reverse().join('/');
+        });
+    }
+</script>

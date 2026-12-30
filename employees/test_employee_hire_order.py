@@ -3,6 +3,7 @@ from datetime import date
 
 from django.contrib.auth.models import User
 from django.test import Client
+from django.utils import timezone
 
 from .models import Employee, ROLE_USER, UserProfile
 from .test_staff import StaffTestCase
@@ -40,6 +41,19 @@ class HireOrderTests(StaffTestCase):
         self.assertEqual(response.status_code, 201, response.content)
         created = Employee.objects.get(tabel_number='555')
         self.assertEqual((created.hire_order_number, created.hire_order_date), ('245-к', date(2026, 12, 19)))
+
+    def test_the_order_date_is_today_only_for_a_new_employee(self):
+        today = timezone.localdate().strftime('%d/%m/%Y')
+
+        self.assertIn(f'id="hire_order_date" value="{today}"', self.html('/employees/create/'))
+        for page in (f'/employees/{self.employee.slug}/', f'/employees/{self.employee.slug}/edit/'):
+            self.assertIn('id="hire_order_date" value=""', self.html(page))   # эски ходимга бугунги сана ёзилиб қолмасин
+
+    def test_date_fields_have_a_calendar(self):
+        for page in ('/employees/create/', f'/employees/{self.employee.slug}/edit/'):
+            html = self.html(page)
+            for field in ("'date_of_birth', { pastOnly: true }", "'date_of_employment'", "'hire_order_date'"):
+                self.assertIn(f'attachDateInput({field})', html)
 
     def test_changed_cleared_and_left_alone(self):
         self.assertEqual(self.save(hire_order_number='1-к', hire_order_date='01/02/2026').status_code, 200)

@@ -7,6 +7,7 @@
 {% block title %}Ходим қўшиш - Ходимлар хизмати{% endblock %}
 
 {% block content %}
+{% include 'partials/date_input_script.html' %}
 <section class="space-y-6">
     <div class="panel-card rounded-[28px] p-6 lg:p-8">
         <div class="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
@@ -271,7 +272,8 @@
                             {% endfor %}
                         </select>
                     </div>
-                    {% include 'partials/hire_order_inputs.html' %}
+                    {% now 'd/m/Y' as today %}
+                    {% include 'partials/hire_order_inputs.html' with default_date=today %}
                 </div>
 
                 <div class="mt-6 border-t border-slate-200 pt-5">
@@ -412,8 +414,8 @@
 
         IMask(document.getElementById('phone_number_1'), { mask: '+{998} 00 000 00 00' });
         IMask(document.getElementById('phone_number_2'), { mask: '+{998} 00 000 00 00' });
-        IMask(document.getElementById('date_of_birth'), { mask: '00/00/0000' });
-        IMask(document.getElementById('date_of_employment'), { mask: '00/00/0000' });
+        attachDateInput('date_of_birth', { pastOnly: true });
+        attachDateInput('date_of_employment');
 
         document.querySelectorAll('#employeeCreateForm [required]').forEach(field => {
             const evt = field.tagName === 'SELECT' ? 'change' : 'input';

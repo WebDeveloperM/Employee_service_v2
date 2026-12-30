@@ -35,6 +35,7 @@
 {% block title %}{% if page_mode == 'edit' %}Ходимни таҳрирлаш{% else %}Ходимни кўриш{% endif %} - Ходимлар хизмати{% endblock %}
 
 {% block content %}
+{% include 'partials/date_input_script.html' %}
 <section class="space-y-6">
     <div class="panel-card rounded-[28px] p-6 lg:p-8">
         <div class="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
@@ -712,8 +713,8 @@
 
         IMask(document.getElementById('phone_number_1'), { mask: '+{998} 00 000 00 00' });
         IMask(document.getElementById('phone_number_2'), { mask: '+{998} 00 000 00 00' });
-        IMask(document.getElementById('date_of_birth'), { mask: '00/00/0000' });
-        IMask(document.getElementById('date_of_employment'), { mask: '00/00/0000' });
+        attachDateInput('date_of_birth', { pastOnly: true });
+        attachDateInput('date_of_employment');
 
         if (pageMode === 'edit') {
             const baseImageField = document.getElementById('base_image');

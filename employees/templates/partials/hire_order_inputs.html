@@ -1,9 +1,9 @@
 {% comment %}
 Ишга қабул қилиш буйруғи (рақами ва санаси): ходимни кўриш, таҳрирлаш ва қўшиш саҳифаларида умумий, «Иш» картасининг
 битта катагида ёнма-ён. Фақат администратор ва HR кўради, API жавобларида йўқ (паспорт майдонлари каби).
-readonly=True — кўриш саҳифаси. Саҳифага vendor/imask керак.
+readonly=True — кўриш саҳифаси; default_date — янги ходим учун бугунги сана. Саҳифага partials/date_input_script.html керак.
 {% endcomment %}
-<div class="grid grid-cols-2 gap-4">
+<div class="grid gap-3" style="grid-template-columns: 2fr 3fr">
     <div>
         <div class="mb-2 flex h-8 items-center">
             <label class="block text-sm font-bold text-slate-700" for="hire_order_number">Буйруқ рақами</label>
@@ -14,11 +14,11 @@ readonly=True — кўриш саҳифаси. Саҳифага vendor/imask к�
         <div class="mb-2 flex h-8 items-center">
             <label class="block text-sm font-bold text-slate-700" for="hire_order_date">Буйруқ санаси</label>
         </div>
-        <input type="text" id="hire_order_date" value="{{ employee.hire_order_date|date:'d/m/Y' }}" class="table-filter" placeholder="кк/оо/йййй" inputmode="numeric" autocomplete="off" title="Ишга қабул қилиш буйруғининг санаси" {% if readonly %}disabled{% endif %}>
+        <input type="text" id="hire_order_date" value="{% if default_date %}{{ default_date }}{% else %}{{ employee.hire_order_date|date:'d/m/Y' }}{% endif %}" class="table-filter" placeholder="кк/оо/йййй" inputmode="numeric" autocomplete="off" title="Ишга қабул қилиш буйруғининг санаси" {% if readonly %}disabled{% endif %}>
     </div>
 </div>
 {% if not readonly %}
 <script>
-    document.addEventListener('DOMContentLoaded', () => IMask(document.getElementById('hire_order_date'), { mask: '00/00/0000' }));
+    document.addEventListener('DOMContentLoaded', () => attachDateInput('hire_order_date'));
 </script>
 {% endif %}
