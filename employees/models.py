@@ -27,17 +27,22 @@ ROLE_CHOICES = [
 # Ходимнинг иш ҳолати (is_active=True бўлган ходим учун): иш жойида ёки вақтинча йўқ.
 # NULL — оддий иш ҳолати («Фаол», ишда). Ходим бу ҳолатларда ҳам фаол ҳисобланади: штатдаги ўрнини банд қилиб туради.
 WORK_STATUS_VACATION = 'vacation'
+WORK_STATUS_STUDY_LEAVE = 'study_leave'
 WORK_STATUS_BUSINESS_TRIP = 'business_trip'
 WORK_STATUS_SICK_LEAVE = 'sick_leave'
 WORK_STATUS_CHILDCARE_LEAVE = 'childcare_leave'
 WORK_STATUS_OVER_STAFF = 'over_staff'   # «св.шт.» — штатдан ташқари
 WORK_STATUS_CHOICES = [
     (WORK_STATUS_VACATION, 'Меҳнат таътилида'),
+    (WORK_STATUS_STUDY_LEAVE, 'Ўқув таътилида'),
     (WORK_STATUS_BUSINESS_TRIP, 'Хизмат сафарида'),
     (WORK_STATUS_SICK_LEAVE, 'Касаллик таътилида'),
     (WORK_STATUS_CHILDCARE_LEAVE, 'Бола парваришлаш таътилида'),
     (WORK_STATUS_OVER_STAFF, 'св.шт.'),
 ]
+
+# Буйруқ ва муддат билан бериладиган таътиллар (EmployeeVacation). Қиймати — таътил давомидаги иш ҳолати.
+LEAVE_TYPE_CHOICES = [(WORK_STATUS_VACATION, 'Меҳнат таътили'), (WORK_STATUS_STUDY_LEAVE, 'Ўқув таътили')]
 
 # Ходим формасидаги «Ҳолати» танлови: Фаол + юқоридаги ҳолатлар + Фаол эмас.
 STATUS_WORKING = 'working'
@@ -366,6 +371,7 @@ class EmployeeArchive(models.Model):
 class EmployeeTransfer(models.Model):
     """Буйруқ билан бошқа ишга ўтказиш («Бошқа ишга ўтказиш» тугмаси, employees/transfer_views.py). Ҳар бири — алоҳида ёзув.
 
+    Даражаси (разряд) ҳам фақат шу буйруқ билан ўзгаради: иш жойи ўзгармаган бўлса ҳам (is_grade_only).
     Ходимнинг буйруқлар тарихи (orders.order_history) учун: ишга қабул қилиш буйруғи Employee нинг ўзида
     (hire_order_*), бекор қилиш буйруғи EmployeeArchive да туради. Цех, бўлим ва лавозим номлари шу ерга кўчирилади:
     улар кейин ўзгарса ёки ўчирилса ҳам, тарихда ўтказилган пайтдагиси қолади.
@@ -380,12 +386,14 @@ class EmployeeTransfer(models.Model):
     from_section_name_latin = models.CharField(max_length=255, blank=True, default='', verbose_name='Олдинги бўлим (лотин)')
     from_position = models.TextField(blank=True, default='', verbose_name='Олдинги лавозим')
     from_position_latin = models.TextField(blank=True, default='', verbose_name='Олдинги лавозим (лотин)')
+    from_grade = models.CharField(max_length=3, blank=True, default='', verbose_name='Олдинги даража (разряд)')
     to_department_name = models.CharField(max_length=255, verbose_name='Янги цех')
     to_department_name_latin = models.CharField(max_length=255, blank=True, default='', verbose_name='Янги цех (лотин)')
     to_section_name = models.CharField(max_length=255, blank=True, default='', verbose_name='Янги бўлим')
     to_section_name_latin = models.CharField(max_length=255, blank=True, default='', verbose_name='Янги бўлим (лотин)')
     to_position = models.TextField(verbose_name='Янги лавозим')
     to_position_latin = models.TextField(blank=True, default='', verbose_name='Янги лавозим (лотин)')
+    to_grade = models.CharField(max_length=3, blank=True, default='', verbose_name='Янги даража (разряд)')
     transferred_by_username = models.CharField(max_length=150, blank=True, default='', verbose_name='Ким расмийлаштирган')
     created_at = models.DateTimeField(auto_now_add=True, verbose_name='Расмийлаштирилган')
 
@@ -396,6 +404,13 @@ class EmployeeTransfer(models.Model):
 
     def __str__(self):
         return f'{self.employee} — № {self.order_number}, {self.order_date:%d.%m.%Y}'
+
+    @property
+    def is_grade_only(self):
+        """Иш жойи ўша-ўша, фақат даражаси ўзгарган."""
+        names = ('department_name', 'section_name', 'position')
+        same_place = all(getattr(self, f'from_{name}').lower() == getattr(self, f'to_{name}').lower() for name in names)
+        return same_place and self.from_grade != self.to_grade
 
 
 class EmployeePastEmployment(models.Model):
@@ -433,12 +448,13 @@ class EmployeePastEmployment(models.Model):
 
 
 class EmployeeVacation(models.Model):
-    """Буйруқ билан берилган меҳнат таътили («Меҳнат таътилига чиқариш» тугмаси). Ҳар бири — алоҳида ёзув (employees/vacations.py).
+    """Буйруқ билан берилган меҳнат ёки ўқув таътили («Меҳнат муносабатлари» рўйхати). Ҳар бири — алоҳида ёзув (employees/vacations.py).
 
-    Таътил давомида Employee.work_status = vacation. closed_at бўш — таътил ҳали тугамаган (ёки бошланмаган).
+    Таътил давомида Employee.work_status = leave_type. closed_at бўш — таътил ҳали тугамаган (ёки бошланмаган).
     """
 
     employee = models.ForeignKey(Employee, on_delete=models.CASCADE, related_name='vacations', verbose_name='Ходим')
+    leave_type = models.CharField(max_length=20, choices=LEAVE_TYPE_CHOICES, default=WORK_STATUS_VACATION, verbose_name='Таътил тури')
     order_number = models.CharField(max_length=50, verbose_name='Буйруқ рақами')
     order_date = models.DateField(verbose_name='Буйруқ санаси')
     start_date = models.DateField(verbose_name='Таътил бошланиши')
@@ -453,10 +469,12 @@ class EmployeeVacation(models.Model):
 
     class Meta:
         ordering = ['id']
-        verbose_name = 'Меҳнат таътили'
-        verbose_name_plural = 'Меҳнат таътиллари'
+        verbose_name = 'Таътил'
+        verbose_name_plural = 'Таътиллар'
         constraints = [
-            models.UniqueConstraint(fields=['employee'], condition=models.Q(closed_at__isnull=True), name='employee_one_open_vacation'),
+            models.UniqueConstraint(
+                fields=['employee', 'leave_type'], condition=models.Q(closed_at__isnull=True), name='employee_one_open_leave_of_a_type',
+            ),
         ]
 
     def __str__(self):
@@ -644,6 +662,8 @@ AUDIT_ACTION_CHOICES = [
     ('rehire', 'Қайта ишга қабул қилинди'),
     ('vacation', 'Меҳнат таътилига чиқарилди'),
     ('vacation_end', 'Меҳнат таътили якунланди'),
+    ('study_leave', 'Ўқув таътилига чиқарилди'),
+    ('study_leave_end', 'Ўқув таътили якунланди'),
     ('login', 'Тизимга кирди'),
     ('logout', 'Тизимдан чиқди'),
     ('login_failed', 'Кириш уриниши: парол нотўғри'),

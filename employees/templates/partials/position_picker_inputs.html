@@ -1,5 +1,5 @@
 {% comment %}
-«Лавозим»: танланган цех/бўлимнинг штат жадвалидан рўйхат (50%) + «шогирди» учун матн (50%). Мантиғи — position_picker_script.html.
+«Лавозим»: танланган цех/бўлимнинг штат жадвалидан рўйхат (50%) + «шогирди» учун матн (50%); лавозим танланмагунча рўйхат бутун энини эгаллайди. Мантиғи — position_picker_script.html.
 prefix — id лар боши. Пастдаги матнли майдонлар штатсиз бўлим учун («Св.шт.»; «Шогиртлар» да фақат лотинчаси).
 {% endcomment %}
 <div class="mb-2 flex h-8 items-center justify-between gap-3">
@@ -12,7 +12,7 @@ prefix — id лар боши. Пастдаги матнли майдонлар 
     </a>
 </div>
 <div class="grid grid-cols-2 items-start gap-4">
-    <div class="min-w-0">
+    <div id="{{ prefix }}positionSelectField" class="col-span-2 min-w-0">
         <select id="{{ prefix }}staff_position_id" class="table-filter staff-position-select">
             <option value="">Лавозим танланмаган</option>
         </select>

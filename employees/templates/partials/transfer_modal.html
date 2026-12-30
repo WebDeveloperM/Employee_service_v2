@@ -52,7 +52,19 @@
                 {# Раҳбар — цехнинг маълумоти: танланган цехдан олинади, бу ерда ёзилмайди. #}
                 <input type="text" id="transfer_boss_full_name" class="table-filter bg-slate-50 text-slate-500" placeholder="Цех танланганда ўзи чиқади" disabled>
             </div>
-            <div>{% include 'partials/position_picker_inputs.html' with prefix='transfer_' label='Янги лавозим' %}</div>
+            <div class="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,1fr)_8.5rem]">
+                <div class="min-w-0">{% include 'partials/position_picker_inputs.html' with prefix='transfer_' label='Янги лавозим' %}</div>
+                <div>
+                    <div class="mb-2 flex h-8 items-center">
+                        <label class="block text-sm font-bold text-slate-700" for="transfer_grade">Даража (разряд)</label>
+                    </div>
+                    <input type="text" id="transfer_grade" value="{{ employee.grade|default_if_none:'' }}" maxlength="3" inputmode="tel" autocomplete="off"
+                        oninput="this.value = this.value.replace(/[^0-9*]/g, '')" title="Рақам, охирида «*» бўлиши мумкин: 12 ёки 12*" class="table-filter" placeholder="№">
+                </div>
+            </div>
+            {% if not rehire %}
+            <p class="text-xs font-semibold text-slate-500">Фақат даража ўзгарса, цех, бўлим ва лавозимни шу ҳолича қолдиринг.</p>
+            {% endif %}
             <div class="grid grid-cols-1 gap-4 {% if rehire %}md:grid-cols-3{% else %}md:grid-cols-2{% endif %}">
                 {% if rehire %}
                 <div>
@@ -74,7 +86,7 @@
                 Тасдиқлангандан кейин ходим барча олдинги маълумоти билан рўйхатга қайтади ва логини яна ишлайди.
                 Олдинги буйруқлари тарихида қолади.
                 {% else %}
-                Тасдиқлангандан кейин ходим дарҳол янги иш жойига ўтади ва буйруқ унинг тарихига ёзилади.
+                Тасдиқлангандан кейин ўзгаришлар дарҳол кучга киради ва буйруқ ходимнинг тарихига ёзилади.
                 Саҳифадаги сақланмаган ўзгаришлар сақланмайди.
                 {% endif %}
             </div>
@@ -103,13 +115,16 @@
         }
     });
 
-    // Цех ва бўлимлар — карточкадаги рўйхатдан.
+    // Цех ва бўлимлар — карточкадаги рўйхатдан. Биринчи очилганда ҳозирги иш жойи танланган туради: ўзгармайдигани қайта
+    // танланмайди. Ёпиб қайта очилса, танлов қолади. Қайта қабул қилишда иш жойи бўш (ходим ҳеч қаерда турмайди).
     function openTransferModal() {
         const select = document.getElementById('transfer_department_id');
-        const chosen = select.value;
-        const departments = [...document.getElementById('department_id').options].filter(option => option.value);
-        select.replaceChildren(new Option('Цехни танланг', ''), ...departments.map(option => new Option(option.text, option.value)));
-        select.value = chosen;   // ёпиб қайта очилса, танлов қолади
+        if (select.options.length === 1) {
+            const departments = [...document.getElementById('department_id').options].filter(option => option.value);
+            select.append(...departments.map(option => new Option(option.text, option.value)));
+            select.value = String(employeePosition.department_id ?? '');
+            refreshTransferSections(String(employeePosition.section_id ?? ''), String(employeePosition.staff_position_id ?? ''));
+        }
         const modal = document.getElementById('transferModal');
         modal.classList.remove('hidden');
         modal.classList.add('flex');
@@ -125,14 +140,15 @@
         modal.classList.remove('flex');
     }
 
-    function refreshTransferSections() {
+    function refreshTransferSections(sectionId = '', staffPositionId = '') {
         const departmentId = document.getElementById('transfer_department_id').value;
         const sections = (window._allSectionOptions || []).filter(option => departmentId && option.departmentId === departmentId);
         document.getElementById('transfer_section_id').replaceChildren(
             new Option('Бўлимни танланг', ''), ...sections.map(option => new Option(option.text, option.value)),
         );
+        document.getElementById('transfer_section_id').value = sectionId;
         showTransferBoss(departmentId);
-        transferPicker.load();
+        transferPicker.load(staffPositionId);
     }
 
     function showTransferBoss(departmentId) {
@@ -151,7 +167,7 @@
             showToast(problem, 'error');
             return;
         }
-        ['department_id', 'section_id', 'order_number', ...TRANSFER_DATES].forEach(name => {
+        ['department_id', 'section_id', 'grade', 'order_number', ...TRANSFER_DATES].forEach(name => {
             formData.append(name, document.getElementById(`transfer_${name}`).value.trim());
         });
         const button = document.getElementById('transferSubmitButton');

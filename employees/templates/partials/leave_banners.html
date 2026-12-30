@@ -1,0 +1,19 @@
+{# Меҳнат ёки ўқув таътили ҳолати (vacations.leave_states): кўриш ва таҳрирлаш карточкасининг юқорисида, администратор ва HR учун. #}
+<div class="flex flex-wrap gap-3">
+{% for leave in leaves %}{% if leave.kind %}
+{% with record=leave.record %}
+<div id="{{ leave.key }}Banner" class="mt-4 inline-flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
+    <i class="fas {{ leave.icon }} mt-1 text-amber-700"></i>
+    <div>
+        <p class="text-sm font-bold text-amber-700">{{ leave.name }} {% if leave.kind == 'planned' %}таътили расмийлаштирилган{% else %}таътилида{% endif %}</p>
+        {% if record %}
+        <p class="mt-1 text-sm font-bold text-slate-900">{{ record.start_date|date:'d/m/Y' }} — {{ record.end_date|date:'d/m/Y' }} <span class="font-semibold text-slate-500">({{ record.days }} кун)</span></p>
+        <p class="mt-1 text-xs font-semibold text-slate-500">Буйруқ <span data-no-translit>№ {{ record.order_number }}</span> · {{ record.order_date|date:'d/m/Y' }}</p>
+        {% else %}
+        <p class="mt-1 text-xs font-semibold text-slate-500">Буйруғи ва санаси киритилмаган.{% if page_mode == 'edit' %} <button type="button" onclick="openLeaveModal('{{ leave.key }}Grant')" class="font-bold text-[var(--info)] hover:underline">Киритиш</button>{% endif %}</p>
+        {% endif %}
+    </div>
+</div>
+{% endwith %}
+{% endif %}{% endfor %}
+</div>

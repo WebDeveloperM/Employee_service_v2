@@ -1,4 +1,4 @@
-"""«Меҳнат таътилига чиқариш» ва «Таътилдан қайтариш» API си (таҳрирлаш саҳифаси учун). Фақат администратор ва HR."""
+"""Меҳнат ва ўқув таътилига чиқариш, таътилдан қайтариш API си (таҳрирлаш саҳифаси учун). Фақат администратор ва HR."""
 from datetime import timedelta
 
 from django.db import transaction
@@ -10,11 +10,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .archive_views import OrderSerializer, PastDateField
-from .models import Employee, EmployeeVacation, WORK_STATUS_VACATION
+from .models import Employee, EmployeeVacation, LEAVE_TYPE_CHOICES, WORK_STATUS_VACATION
 from .permissions import IsAdminOrHrRole
 from .security import client_ip, security_log
 from .serializers import EMPLOYEE_DATE_INPUT_FORMATS
-from .vacations import back_to_work, close_vacation, open_vacation, start_vacation
+from .vacations import LEAVE_TYPES, back_to_work, close_vacation, open_vacations, start_vacation
 
 MAX_DAYS = 366   # бундан узоғи — йил нотўғри ёзилган: ходим йиллаб «таътилда» қолиб кетмасин
 
@@ -28,7 +28,11 @@ class VacationDateField(serializers.DateField):
         super().__init__(input_formats=EMPLOYEE_DATE_INPUT_FORMATS, **kwargs)
 
 
-class VacationSerializer(OrderSerializer):
+class LeaveTypeSerializer(serializers.Serializer):
+    leave_type = serializers.ChoiceField(choices=LEAVE_TYPE_CHOICES, default=WORK_STATUS_VACATION)
+
+
+class VacationSerializer(LeaveTypeSerializer, OrderSerializer):
     start_date = VacationDateField()
     end_date = VacationDateField()   # таътилнинг охирги куни
 
@@ -45,7 +49,7 @@ class VacationSerializer(OrderSerializer):
         return attrs
 
 
-class ReturnSerializer(serializers.Serializer):
+class ReturnSerializer(LeaveTypeSerializer):
     returned_date = PastDateField(required=False)
 
 
@@ -60,7 +64,7 @@ def refuse(message):
 
 
 class EmployeeVacationTemplateView(APIView):
-    """POST {order_number, order_date, start_date, end_date}. Бошланиши келажакда бўлса, ҳолат ўша куни ўзи ўзгаради."""
+    """POST {leave_type, order_number, order_date, start_date, end_date}. Бошланиши келажакда бўлса, ҳолат ўша куни ўзи ўзгаради."""
 
     permission_classes = [IsAuthenticated, IsAdminOrHrRole]
 
@@ -72,10 +76,14 @@ class EmployeeVacationTemplateView(APIView):
         with transaction.atomic():
             employee = lock_employee(pk)
             if not employee.is_active:
-                refuse('Ходим «Фаол эмас»: уни меҳнат таътилига чиқариб бўлмайди.')
-            current = open_vacation(employee)
-            if current is not None:
-                refuse(f'Ходимга меҳнат таътили расмийлаштирилган: {current.start_date:%d/%m/%Y} — {current.end_date:%d/%m/%Y}.')
+                refuse('Ходим «Фаол эмас»: уни таътилга чиқариб бўлмайди.')
+            for other in open_vacations(employee):
+                period = f'{other.start_date:%d/%m/%Y} — {other.end_date:%d/%m/%Y}'
+                other_name = LEAVE_TYPES[other.leave_type]['name']
+                if other.leave_type == data['leave_type']:
+                    refuse(f'Ходимга {other_name.lower()} таътили расмийлаштирилган: {period}.')
+                if data['start_date'] <= other.end_date and other.start_date <= data['end_date']:
+                    refuse(f'Бу кунлар ходимнинг {other_name.lower()} таътилига тўғри келади: {period}.')
             if employee.date_of_employment and data['start_date'] < employee.date_of_employment:
                 raise serializers.ValidationError({'start_date': [
                     f'Ишга қабул қилинган санадан ({employee.date_of_employment:%d/%m/%Y}) олдин бўлиши мумкин эмас.',
@@ -89,12 +97,16 @@ class EmployeeVacationTemplateView(APIView):
 
         security_log.info('employee vacation granted: employee=%s tabel=%s vacation=%s username=%r ip=%s',
                           employee.pk, employee.tabel_number, vacation.pk, request.user.get_username(), client_ip(request))
-        message = 'Ходим меҳнат таътилига чиқарилди' if started else f'Меҳнат таътили расмийлаштирилди: {vacation.start_date:%d/%m/%Y} дан бошланади'
+        name = LEAVE_TYPES[vacation.leave_type]['name']
+        message = (
+            f'Ходим {name.lower()} таътилига чиқарилди' if started
+            else f'{name} таътили расмийлаштирилди: {vacation.start_date:%d/%m/%Y} дан бошланади'
+        )
         return Response({'success': True, 'message': message, 'data': {'slug': employee.slug}})
 
 
 class EmployeeVacationReturnTemplateView(APIView):
-    """POST {returned_date} (сукут — бугун): ходим муддатидан олдин ишга қайтди. Бошланмаган таътил эса бекор қилинади."""
+    """POST {leave_type, returned_date} (сукут — бугун): ходим муддатидан олдин ишга қайтди. Бошланмаган таътил эса бекор қилинади."""
 
     permission_classes = [IsAuthenticated, IsAdminOrHrRole]
 
@@ -102,16 +114,18 @@ class EmployeeVacationReturnTemplateView(APIView):
         serializer = ReturnSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         returned_date = serializer.validated_data.get('returned_date') or timezone.localdate()
+        leave_type = serializer.validated_data['leave_type']
+        name = LEAVE_TYPES[leave_type]['name']
         username = request.user.get_username()
 
         with transaction.atomic():
             employee = lock_employee(pk)
-            vacation = open_vacation(employee)
-            if vacation is None and employee.status_key != WORK_STATUS_VACATION:
-                refuse('Ходим меҳнат таътилида эмас.')
+            vacation = open_vacations(employee).filter(leave_type=leave_type).first()
+            if vacation is None and employee.status_key != leave_type:
+                refuse(f'Ходим {name.lower()} таътилида эмас.')
             if vacation is not None and not vacation.is_started:
                 close_vacation(vacation, username=username)
-                message = 'Меҳнат таътили бекор қилинди'
+                message = f'{name} таътили бекор қилинди'
             else:
                 if vacation is not None:
                     if returned_date < vacation.start_date:
@@ -120,7 +134,7 @@ class EmployeeVacationReturnTemplateView(APIView):
                         ]})
                     close_vacation(vacation, returned_date=returned_date, username=username)
                 back_to_work(employee, vacation)
-                message = 'Ходим меҳнат таътилидан қайтарилди'
+                message = f'Ходим {name.lower()} таътилидан қайтарилди'
 
         security_log.info('employee vacation closed: employee=%s tabel=%s vacation=%s username=%r ip=%s',
                           employee.pk, employee.tabel_number, getattr(vacation, 'pk', None), username, client_ip(request))

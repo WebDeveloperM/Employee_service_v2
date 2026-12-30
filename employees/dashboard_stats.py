@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from .models import (
     Employee, EmployeeCategory, PositionCategory, WorkSchedule,
-    WORK_STATUS_BUSINESS_TRIP, WORK_STATUS_CHILDCARE_LEAVE, WORK_STATUS_OVER_STAFF, WORK_STATUS_SICK_LEAVE, WORK_STATUS_VACATION,
+    WORK_STATUS_BUSINESS_TRIP, WORK_STATUS_CHILDCARE_LEAVE, WORK_STATUS_OVER_STAFF, WORK_STATUS_SICK_LEAVE, WORK_STATUS_STUDY_LEAVE, WORK_STATUS_VACATION,
 )
 from .staff import collect_staff_stats, plain_number
 
@@ -121,6 +121,7 @@ def status_chart():
     rows = [
         row('Ишдаги ходимлар', working, BLUE),
         row('Меҳнат таътилидаги ходимлар', counts[WORK_STATUS_VACATION], ORANGE),
+        row('Ўқув таътилидаги ходимлар', counts[WORK_STATUS_STUDY_LEAVE], CATEGORY_COLORS[6]),
         row('Хизмат сафаридаги ходимлар', counts[WORK_STATUS_BUSINESS_TRIP], LIGHT_BLUE),
         row('Касаллик таътилида', counts[WORK_STATUS_SICK_LEAVE], DARK_BLUE),
         row('Бола парваришлаш таътилида', counts[WORK_STATUS_CHILDCARE_LEAVE], GRAY),

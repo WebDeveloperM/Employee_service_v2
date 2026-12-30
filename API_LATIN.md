@@ -160,6 +160,7 @@ uchun **doim to'ldirilgan** (kirilldan o'girilgan):
 |---|---|---|
 | `working` | Фаол | `Faol` |
 | `vacation` | Меҳнат таътилида | `Mehnat ta'tilida` |
+| `study_leave` | Ўқув таътилида | `Öquv ta'tilida` |
 | `business_trip` | Хизмат сафарида | `Xizmat safarida` |
 | `sick_leave` | Касаллик таътилида | `Kasallik ta'tilida` |
 | `childcare_leave` | Бола парваришлаш таътилида | `Bola parvarişlaş ta'tilida` |

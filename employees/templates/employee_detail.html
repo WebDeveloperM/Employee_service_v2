@@ -5,7 +5,7 @@
 {% block extra_head %}<script src="{% asset 'vendor/imask/imask.min.js' %}" defer></script>
 {% if page_mode == 'edit' %}
 <style>
-    #department_id, #section_id, #boss_full_name, #position { background: #f8fafc; color: #64748b; cursor: not-allowed; opacity: 1; }
+    #department_id, #section_id, #boss_full_name, #grade, #position { background: #f8fafc; color: #64748b; cursor: not-allowed; opacity: 1; }
     /* «Лавозим» рўйхатида «бўш иш ўрни йўқ» қизил. Оддий <select> да браузер option нинг фақат ҳаммасини бўяй олади —
        эски браузерда бутун қатор қизил; янгисида (appearance: base-select) фақат шу матн. */
     select.staff-position-select option.no-vacancy { color: #dc2626; }
@@ -51,7 +51,7 @@
                     {% if page_mode == 'edit' %}Ходимни таҳрирлаш{% else %}Ходимни кўриш{% endif %}
                 </h2>
                 <p class="mt-2 text-sm text-slate-500">{{ employee }}</p>
-                {% if vacation %}{% include 'partials/vacation_banner.html' %}{% endif %}
+                {% if leaves %}{% include 'partials/leave_banners.html' %}{% endif %}
             </div>
             <div class="flex flex-wrap gap-3 xl:justify-end{% if page_mode == 'edit' %} xl:self-end{% endif %}">
                 {% if order_history and page_mode != 'edit' %}
@@ -230,7 +230,7 @@
                 <div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div>
                         <label class="mb-2 block text-sm font-bold text-slate-700">Цех</label>
-                        {# Цех, бўлим, цех раҳбари ва лавозим бу ерда ўзгартирилмайди ва сақлашда юборилмайди: фақат буйруқ билан, «Бошқа ишга ўтказиш» орқали. #}
+                        {# Цех, бўлим, цех раҳбари, даража ва лавозим бу ерда ўзгартирилмайди ва сақлашда юборилмайди: фақат буйруқ билан, «Бошқа ишга ўтказиш» орқали. #}
                         <select id="department_id" class="table-filter" disabled>
                             <option value="">Цехни танланг</option>
                             {% for department in departments %}
@@ -253,7 +253,7 @@
                     </div>
                     <div>
                         <label class="mb-2 block text-sm font-bold text-slate-700">Даража (разряд)</label>
-                        <input type="text" id="grade" maxlength="3" inputmode="tel" autocomplete="off" oninput="this.value = this.value.replace(/[^0-9*]/g, '')" value="{{ employee.grade|default_if_none:'' }}" title="Рақам, охирида «*» бўлиши мумкин: 12 ёки 12*" class="table-filter" placeholder="№" {% if page_mode == 'view' or can_edit_sizes_only %}disabled{% endif %}>
+                        <input type="text" id="grade" value="{{ employee.grade|default_if_none:'' }}" class="table-filter" placeholder="№" disabled>
                     </div>
                     {# Лавозим номлари узун: бутун қаторни эгаллайди. #}
                     <div class="md:col-span-2">
@@ -261,7 +261,7 @@
                         <input type="text" id="position" value="{% if latin_edit and employee.position_latin %}{{ employee.position_latin }}{% else %}{{ employee.position|default_if_none:'' }}{% endif %}" class="table-filter" disabled>
                         {% if page_mode == 'edit' %}
                         <p class="mt-2 text-xs font-semibold text-slate-500">
-                            Цех, бўлим, цех раҳбари ва лавозим фақат буйруқ билан ўзгаради:
+                            Цех, бўлим, цех раҳбари, даража ва лавозим фақат буйруқ билан ўзгаради:
                             <button type="button" onclick="openTransferModal()" class="font-bold text-[var(--info)] hover:underline">Бошқа ишга ўтказиш</button>
                         </p>
                         {% endif %}
@@ -510,7 +510,7 @@
 
     {% if page_mode == 'edit' and not can_edit_sizes_only %}
     {% include 'partials/dismiss_modal.html' %}
-    {% include 'partials/vacation_modal.html' %}
+    {% include 'partials/leave_modals.html' %}
     {% include 'partials/transfer_modal.html' %}
 
     <div id="replacementModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 px-4"
@@ -892,7 +892,7 @@
         setLoading(saveButton, true, 'Сақланмоқда...');
 
         const formData = new FormData();
-        ['tabel_number', 'passport_series', 'passport_number', 'gender', 'date_of_birth', 'grade', 'special_clothing_size', 'shoe_size', 'jacket_size', 'tshirt_size', 'date_of_employment', 'hire_order_number', 'hire_order_date', 'work_schedule_id', 'position_category_id', 'employee_category_id', 'phone_number_1', 'phone_number_2', 'login'].forEach(id => {
+        ['tabel_number', 'passport_series', 'passport_number', 'gender', 'date_of_birth', 'special_clothing_size', 'shoe_size', 'jacket_size', 'tshirt_size', 'date_of_employment', 'hire_order_number', 'hire_order_date', 'work_schedule_id', 'position_category_id', 'employee_category_id', 'phone_number_1', 'phone_number_2', 'login'].forEach(id => {
             formData.append(id, document.getElementById(id).value);
         });
         // Исм: саҳифада фақат сайт тилидаги алифбодагиси бор (кирилл тилида кириллчаси, лотин тилида лотинчаси).

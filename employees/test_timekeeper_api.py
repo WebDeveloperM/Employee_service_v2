@@ -174,7 +174,7 @@ class ReferenceTests(ApiTestBase):
         self.assertEqual([item['id'] for item in data['employee_categories']], list(EmployeeCategory.objects.values_list('id', flat=True)))
         self.assertEqual([item['id'] for item in data['work_schedules']], list(WorkSchedule.objects.values_list('id', flat=True)))
         self.assertIn('Тест иш тартиби', [item['name'] for item in data['work_schedules']])
-        self.assertEqual([item['value'] for item in data['statuses']], ['working', 'vacation', 'business_trip', 'sick_leave', 'childcare_leave', 'over_staff', 'inactive'])
+        self.assertEqual([item['value'] for item in data['statuses']], ['working', 'vacation', 'study_leave', 'business_trip', 'sick_leave', 'childcare_leave', 'over_staff', 'inactive'])
         self.assertEqual([item['value'] for item in data['genders']], ['M', 'F'])
 
 

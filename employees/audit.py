@@ -412,13 +412,13 @@ def vacation_saved(sender, instance, created, raw=False, update_fields=None, **k
     if raw:
         return
     if created:
-        track_employee(instance.employee_id, 'vacation', [
+        track_employee(instance.employee_id, instance.leave_type, [
             *order_changes(instance), new_value('Таътил бошланиши', instance, 'start_date'), new_value('Таътил тугаши', instance, 'end_date'),
         ])
     elif 'closed_at' in (update_fields or ()) and not instance.employee.is_deleted:   # ишдан бўшаганда амалнинг ўзи ёзилади
         returned = [new_value('Ишга қайтган сана', instance, 'returned_date')] if instance.returned_date else []
         note = '' if returned else 'Муддати тугади' if instance.is_started else 'Бошланмасдан бекор қилинди'
-        track_employee(instance.employee_id, 'vacation_end', returned, note)
+        track_employee(instance.employee_id, f'{instance.leave_type}_end', returned, note)
 
 
 def rehired(sender, instance, created, raw=False, **kwargs):

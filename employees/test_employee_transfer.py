@@ -7,7 +7,7 @@ from django.test import Client
 from django.utils import timezone
 
 from .latin import LANG_COOKIE
-from .models import Employee, EmployeeReplacement, EmployeeTransfer, ROLE_USER, Section, UserProfile
+from .models import AuditLog, Employee, EmployeeReplacement, EmployeeTransfer, ROLE_USER, Section, UserProfile
 from .orders import order_history
 from .staff import collect_staff_stats
 from .test_staff import StaffTestCase
@@ -142,6 +142,56 @@ class TransferTests(TransferTestCase):
         self.assertTrue(EmployeeReplacement.objects.exists())
         self.assertEqual(self.transfer().status_code, 200)
         self.assertFalse(EmployeeReplacement.objects.exists())
+
+
+class GradeTests(TransferTestCase):
+    """Даража (разряд) карточкада эмас, фақат шу буйруқ билан ўзгаради: иш жойи билан бирга ёки алоҳида."""
+
+    def setUp(self):
+        super().setUp()
+        self.employee.grade = '4'
+        self.employee.date_of_change_position = date(2024, 5, 1)
+        self.employee.save()
+        self.same_place = {'department_id': self.department.pk, 'section_id': self.section.pk, 'staff_position_id': self.old.pk}
+
+    def grades(self):
+        self.employee.refresh_from_db()
+        record = EmployeeTransfer.objects.latest('id')
+        return self.employee.grade, record.from_grade, record.to_grade
+
+    def test_it_changes_together_with_the_place(self):
+        self.assertEqual(self.transfer(grade=' 05* ').status_code, 200)
+        self.assertEqual(self.grades(), ('5*', '4', '5*'))
+        self.assertFalse(EmployeeTransfer.objects.get().is_grade_only)
+
+    def test_it_stays_when_it_is_not_sent_and_can_be_removed(self):
+        self.assertEqual(self.transfer().status_code, 200)
+        self.assertEqual(self.grades(), ('4', '4', '4'))
+        self.assertEqual(self.transfer(**self.same_place, grade='').status_code, 200)
+        self.assertEqual(self.grades(), (None, '4', ''))
+
+    def test_only_the_grade_changes_by_an_order(self):
+        response = self.transfer(**self.same_place, grade='5')
+        self.assertEqual((response.status_code, response.json().get('message')), (200, 'Ходимнинг даражаси ўзгартирилди'))
+        self.assertEqual(self.grades(), ('5', '4', '5'))
+        self.assertEqual((self.employee.staff_position, self.employee.position, self.employee.position_latin), (self.old, 'Токарь', 'Tokar'))
+        self.assertEqual(self.employee.date_of_change_position, date(2024, 5, 1))   # лавозими ўзгармади
+        self.assertEqual(AuditLog.objects.filter(action='transfer').count(), 1)
+
+        history = self.html(f'/employees/{self.employee.slug}/')
+        self.assertIn('Даражаси ўзгартирилган', history)
+        self.assertNotIn('Бошқа ишга ўтказилган', history)
+
+    def test_nothing_new_or_a_wrong_grade_is_refused(self):
+        self.assertRefused(self.transfer(**self.same_place, grade='4'), 'ёки даражасини ўзгартиринг')
+        self.assertRefused(self.transfer(grade='123'), 'Даража 1–2 хонали рақам')
+        self.employee.refresh_from_db()
+        self.assertEqual(self.employee.grade, '4')
+
+    def test_the_window_shows_the_current_grade(self):
+        page = self.html(f'/employees/{self.employee.slug}/edit/')
+        self.assertRegex(page, r'<input type="text" id="transfer_grade" value="4"')
+        self.assertRegex(page, r'<input type="text" id="grade" value="4"[^>]* disabled>')
 
 
 class OrderHistoryTests(TransferTestCase):

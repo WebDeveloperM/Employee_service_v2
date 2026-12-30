@@ -69,7 +69,7 @@ class AssignReplacementTests(ReplacementTestBase):
         self.assertEqual((record.substitute, record.assigned_by), (self.sub, self.admin))
 
     def test_every_absence_status_accepts_a_substitute(self):
-        for status in ('vacation', 'business_trip', 'sick_leave', 'childcare_leave', 'over_staff'):
+        for status in ('vacation', 'study_leave', 'business_trip', 'sick_leave', 'childcare_leave', 'over_staff'):
             with self.subTest(status=status):
                 self.assertEqual(self.go_on_leave(self.sub, status).status_code, 200)
                 self.assertEqual(self.record().substitute, self.sub)

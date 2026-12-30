@@ -6,7 +6,7 @@
     // «Шогиртлар» бўлимининг ўз штати йўқ: рўйхатда цехнинг барча штат лавозимлари чиқади, жой текширилмайди (unit.apprentices).
     // prefix — майдонлар id сининг боши (карточканинг ўз майдонларидан фарқланиши учун); employee — web_views.employee_position_payload;
     // latinEdit — лотинча майдонлар ҳам бор.
-    // Қайтади: load() — цех ўзгарганда чақирилади, appendForSave(formData) — хато матни ёки '', state.
+    // Қайтади: load(pick) — цех ўзгарганда чақирилади, appendForSave(formData) — хато матни ёки '', state.
     function createPositionPicker({ prefix, employee, latinEdit }) {
         const element = id => document.getElementById(prefix + id);
         const state = {
@@ -86,7 +86,7 @@
             }
             if (!suffix) {
                 if (String(row.id) === ownId) {
-                    return 'Ходим ҳозир ҳам шу лавозимда ишлайди: бошқасини танланг.';
+                    return '';   // ўз ўрни: фақат даражаси ўзгариши мумкин (ҳеч нарса ўзгармаса, сервер рад этади)
                 }
                 const problem = staffPositionProblem(row);
                 return problem && `${problem} Шогирд бўлса, лавозимдан кейинги майдонга «шогирди» деб ёзинг.`;
@@ -104,6 +104,7 @@
             const row = pickedStaffRow();
             const isApprentice = Boolean(row) && positionSuffix() !== '' && !positionChoiceProblem();
             element('positionSuffixFields').classList.toggle('hidden', !row);
+            element('positionSelectField').classList.toggle('col-span-2', !row);
             if (latinEdit) {   // лавозимнинг лотинчаси киритилмаган бўлса, қўшимчанинг ўзи етмайди; «Шогиртлар» да лотинчаси тўлиқ ёзилади
                 element('position_suffix_latin').classList.toggle('hidden', !row?.name_latin || state.unit.apprentices);
             }
@@ -151,7 +152,8 @@
             }
         }
 
-        async function loadStaffPositions() {
+        // pick — рўйхат келганда танланадиган штат қатори (бошқа бўлинмага ўтилганда).
+        async function loadStaffPositions(pick = '') {
             const select = element('staff_position_id');
             const request = ++state.request;
             const unit = staffPositionUnit();
@@ -182,7 +184,7 @@
                         state.noStaffSection = unit.sectionId;
                         state.apprenticeSection = result.apprentices ? unit.sectionId : state.apprenticeSection;
                         select.disabled = false;
-                        await loadStaffPositions();
+                        await loadStaffPositions(pick);
                         return;
                     }
                     state.rows = result.rows;
@@ -195,7 +197,7 @@
                 state.loading = false;
                 select.disabled = false;
             }
-            renderStaffPositions(sameUnit ? state.picked : '');
+            renderStaffPositions(pick || (sameUnit ? state.picked : ''));
         }
 
         function renderStaffPositions(keepPick) {
@@ -204,8 +206,10 @@
             const ownId = unit.isOwn && employee.staff_position_id ? String(employee.staff_position_id) : '';
             const options = [new Option('Лавозим танланмаган', '')];
             rows.forEach(row => {
-                if (unit.apprentices || String(row.id) === ownId) {
+                if (unit.apprentices) {
                     options.push(new Option(row.name, row.id));
+                } else if (String(row.id) === ownId) {
+                    options.push(new Option(`${row.name} — ҳозирги лавозими`, row.id));
                 } else if (Number(row.vacant) > 0) {
                     options.push(new Option(`${row.name} — бўш иш ўрни: ${staffNumber(row.vacant)}`, row.id));
                 } else {
@@ -296,7 +300,7 @@
             return '';
         }
 
-        element('section_id').addEventListener('change', loadStaffPositions);
+        element('section_id').addEventListener('change', () => loadStaffPositions());
         element('staff_position_id').addEventListener('change', onStaffPositionChange);
         element('position_suffix').addEventListener('input', onPositionSuffixInput);
         element('position_suffix').addEventListener('change', onStaffPositionChange);

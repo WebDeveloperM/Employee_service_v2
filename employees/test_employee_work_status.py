@@ -20,7 +20,7 @@ def option_labels(html):
 
 
 class WorkStatusModelAndApiTests(TestCase):
-    """«Ҳолати»: Фаол · Меҳнат таътилида · Хизмат сафарида · Касаллик таътилида · Бола парваришлаш таътилида · св.шт. · Фаол эмас."""
+    """«Ҳолати»: Фаол · Меҳнат таътилида · Ўқув таътилида · Хизмат сафарида · Касаллик таътилида · Бола парваришлаш таътилида · св.шт. · Фаол эмас."""
 
     def setUp(self):
         self.admin = User.objects.create_user(username='work_status_admin', password='secret123')
@@ -47,12 +47,12 @@ class WorkStatusModelAndApiTests(TestCase):
 
     def test_choices_match_the_requested_list_in_order(self):
         self.assertEqual([label for _, label in EMPLOYEE_STATUS_CHOICES], [
-            'Фаол', 'Меҳнат таътилида', 'Хизмат сафарида', 'Касаллик таътилида', 'Бола парваришлаш таътилида', 'св.шт.', 'Фаол эмас',
+            'Фаол', 'Меҳнат таътилида', 'Ўқув таътилида', 'Хизмат сафарида', 'Касаллик таътилида', 'Бола парваришлаш таътилида', 'св.шт.', 'Фаол эмас',
         ])
 
     def test_each_leave_status_can_be_saved_through_the_edit_form_request(self):
         # Ходим формаси (employee_detail.html) мультипарт PATCH юборади: is_active + work_status.
-        for status in ('vacation', 'business_trip', 'sick_leave', 'childcare_leave', 'over_staff'):
+        for status in ('vacation', 'study_leave', 'business_trip', 'sick_leave', 'childcare_leave', 'over_staff'):
             with self.subTest(status=status):
                 response = self.patch(is_active='true', work_status=status)
 
@@ -138,11 +138,11 @@ class WorkStatusFormTests(TestCase):
     def edit_page(self, employee):
         return self.web.get(f'/employees/{employee.slug}/edit/').content.decode()
 
-    def test_the_status_select_offers_all_seven_options_in_order(self):
+    def test_the_status_select_offers_all_eight_options_in_order(self):
         options = option_labels(self.edit_page(make_employee('FORM-1')))
 
         self.assertEqual([(value, label) for value, _, label in options], [
-            ('working', 'Фаол'), ('vacation', 'Меҳнат таътилида'), ('business_trip', 'Хизмат сафарида'),
+            ('working', 'Фаол'), ('vacation', 'Меҳнат таътилида'), ('study_leave', 'Ўқув таътилида'), ('business_trip', 'Хизмат сафарида'),
             ('sick_leave', 'Касаллик таътилида'), ('childcare_leave', 'Бола парваришлаш таътилида'),
             ('over_staff', 'св.шт.'), ('inactive', 'Фаол эмас'),
         ])
@@ -204,6 +204,7 @@ class StatusChartTests(TestCase):
         make_employee('W-BLANK', work_status='')                            # бўш қатор ҳам — ишда
         for index in range(2):
             make_employee(f'V-{index}', work_status='vacation')
+        make_employee('L-1', work_status='study_leave')
         make_employee('T-1', work_status='business_trip')
         make_employee('S-1', work_status='sick_leave')
         for index in range(2):
@@ -218,6 +219,7 @@ class StatusChartTests(TestCase):
         self.assertEqual(self.rows(chart), {
             'Ишдаги ходимлар': 4,
             'Меҳнат таътилидаги ходимлар': 2,
+            'Ўқув таътилидаги ходимлар': 1,
             'Хизмат сафаридаги ходимлар': 1,
             'Касаллик таътилида': 1,
             'Бола парваришлаш таътилида': 2,
@@ -227,16 +229,16 @@ class StatusChartTests(TestCase):
         self.assertEqual(chart['note'], 'Фаол эмас ходимлар (диаграммага кирмайди): 1')
         self.assertGreater(chart['hole'], 0)                                # «бублик» диаграмма
 
-    def test_all_six_rows_are_listed_even_when_zero_in_the_requested_order(self):
+    def test_all_seven_rows_are_listed_even_when_zero_in_the_requested_order(self):
         make_employee('ONLY-1')
 
         chart = self.status_chart()
 
         self.assertEqual([row['label'] for row in chart['rows']], [
-            'Ишдаги ходимлар', 'Меҳнат таътилидаги ходимлар', 'Хизмат сафаридаги ходимлар',
+            'Ишдаги ходимлар', 'Меҳнат таътилидаги ходимлар', 'Ўқув таътилидаги ходимлар', 'Хизмат сафаридаги ходимлар',
             'Касаллик таътилида', 'Бола парваришлаш таътилида', 'св.шт.',
         ])
-        self.assertEqual([row['value'] for row in chart['rows']], [1, 0, 0, 0, 0, 0])
+        self.assertEqual([row['value'] for row in chart['rows']], [1, 0, 0, 0, 0, 0, 0])
         self.assertEqual(chart['note'], '')                                  # фаол эмас ходим йўқ — изоҳ йўқ
 
     def test_a_leave_status_does_not_remove_the_employee_from_the_other_charts(self):
@@ -266,4 +268,4 @@ class StatusChartTests(TestCase):
         raw = re.search(r'<script id="dashboardChartsData" type="application/json">(.*?)</script>', html, re.S).group(1)
         status = next(chart for chart in json.loads(raw) if chart['key'] == 'status')
         self.assertEqual(status['hole'], 0.52)                              # JS «бублик» чизиши учун
-        self.assertEqual([row['value'] for row in status['slices']], [1, 0, 1, 0, 0, 0])
+        self.assertEqual([row['value'] for row in status['slices']], [1, 0, 0, 1, 0, 0, 0])

@@ -286,6 +286,7 @@ Yangilash formasini to'ldirish uchun `id` va qiymatlar:
   "statuses": [
     {"value": "working", "label": "Фаол", "label_latin": "Faol"},
     {"value": "vacation", "label": "Меҳнат таътилида", "label_latin": "Mehnat ta'tilida"},
+    {"value": "study_leave", "label": "Ўқув таътилида", "label_latin": "Öquv ta'tilida"},
     {"value": "business_trip", "label": "Хизмат сафарида", "label_latin": "Xizmat safarida"},
     {"value": "sick_leave", "label": "Касаллик таътилида", "label_latin": "Kasallik ta'tilida"},
     {"value": "childcare_leave", "label": "Бола парваришлаш таътилида", "label_latin": "Bola parvarişlaş ta'tilida"},
@@ -310,7 +311,7 @@ bo'yicha, ichida lavozim tartibi, keyin familiya.
 |---|---|
 | `search` | Ism, familiya, otasining ismi, tabel yoki lavozimdan qidiradi — kirillchasidan ham, lotinchasidan ham (eski yozuvdagi `sh`, `ch`, `o'`, `g'` ham topiladi: `API_LATIN.md`, 5-bo'lim). Bir nechta so'z — hammasi mos kelishi kerak |
 | `tabel_number` | Aniq tabel raqami |
-| `status` | Bitta holat: `working`, `vacation`, `business_trip`, `sick_leave`, `childcare_leave`, `over_staff`, `inactive` |
+| `status` | Bitta holat: `working`, `vacation`, `study_leave`, `business_trip`, `sick_leave`, `childcare_leave`, `over_staff`, `inactive` |
 | `updated_since` | ISO 8601 vaqt: shundan keyin o'zgargan xodimlar (sinxronlash uchun), masalan `2026-11-25T09:00:00+05:00` |
 | `page`, `page_size` | Sahifalash. `page_size` 1–200, sukut bo'yicha 50 |
 
@@ -418,7 +419,7 @@ Content-Type: application/json
 | `position_category_id` | son yoki `null` | `reference/` → `position_categories[].id` |
 | `employee_category_id` | son yoki `null` | `reference/` → `employee_categories[].id` |
 | `work_schedule_id` | son yoki `null` | `reference/` → `work_schedules[].id` |
-| `status` | matn | `working`, `vacation`, `business_trip`, `sick_leave`, `childcare_leave`, `over_staff`, `inactive` (5.2) |
+| `status` | matn | `working`, `vacation`, `study_leave`, `business_trip`, `sick_leave`, `childcare_leave`, `over_staff`, `inactive` (5.2) |
 | `replacement_tabel_number` | matn yoki `null` | O'rinbosarning tabel raqami (5.2); `null` — o'rinbosarni olib tashlash |
 | `special_clothing_size`, `clothe_size`, `shoe_size`, `jacket_size`, `tshirt_size` | matn, ≤ 255 | O'lchamlar, erkin matn |
 
@@ -430,11 +431,15 @@ Content-Type: application/json
 |---|---|---|
 | `working` | Фаол (ishda) | `true` |
 | `vacation` | Меҳнат таътилида | `true` |
+| `study_leave` | Ўқув таътилида (2026-12-30 dan) | `true` |
 | `business_trip` | Хизмат сафарида | `true` |
 | `sick_leave` | Касаллик таътилида | `true` |
 | `childcare_leave` | Бола парваришлаш таътилида | `true` |
 | `over_staff` | св.шт. (штатдан ташқари) | `true` |
 | `inactive` | Фаол эмас (ishdan chiqqan) | `false` — xodimning ES hisobi ham o'chiriladi (agar bo'lsa) |
+
+`vacation` va `study_leave` ES'da buyruq va muddat bilan ham beriladi: muddat tugagach holat o'zi `working` bo'ladi. Shu
+muddat ichida holat bu API orqali boshqasiga o'zgartirilsa, ES'dagi ta'til ham yakunlanadi.
 
 O'rinbosar (`replacement_tabel_number`) — xodim vaqtincha ishda bo'lmaganda uning o'rniga ishlaydigan xodim:
 

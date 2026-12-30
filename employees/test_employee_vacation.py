@@ -75,7 +75,7 @@ class GrantTests(VacationTestCase):
     def test_the_card_shows_the_dates_and_the_button_changes(self):
         page = self.html()
         self.assertIn('id="openVacationGrantButton"', page)
-        self.assertNotIn('id="vacationBanner"', page)
+        self.assertNotIn('id="VacationBanner"', page)
 
         self.grant()
         for mode in ('edit/', ''):
@@ -92,7 +92,7 @@ class GrantTests(VacationTestCase):
         page = self.html()
         menu = page[page.index('id="laborMenuList"'):]
         places = [menu.index(f'id="{name}"') for name in (
-            'openTransferModalButton', 'openVacationGrantButton', 'openDismissModalButton', 'openOrderHistoryButton',
+            'openTransferModalButton', 'openVacationGrantButton', 'openStudyLeaveGrantButton', 'openDismissModalButton', 'openOrderHistoryButton',
         )]
         self.assertEqual(places, sorted(places))
         self.assertEqual(page.count('id="openOrderHistoryButton"'), 1)
@@ -131,7 +131,7 @@ class GrantTests(VacationTestCase):
         UserProfile.objects.create(user=user, role=ROLE_USER)
         Employee.objects.filter(pk=self.employee.pk).update(user=user)
         self.grant()
-        self.assertNotIn('id="vacationBanner"', self.html('', user=user))   # буйруқ маълумоти — фақат администратор ва HR га
+        self.assertNotIn('id="VacationBanner"', self.html('', user=user))   # буйруқ маълумоти — фақат администратор ва HR га
         self.client.force_authenticate(user=user)
         self.assertEqual(self.grant().status_code, 403)
         self.assertEqual(self.give_back().status_code, 403)
@@ -142,7 +142,7 @@ class GrantTests(VacationTestCase):
         page = self.html()
         self.assertIn('Буйруғи ва санаси киритилмаган', page)
         self.assertIn('id="openVacationReturnButton"', page)
-        self.assertIn('id="vacationGrantModal"', page)
+        self.assertIn('id="VacationGrantModal"', page)
         self.assertEqual(self.grant().status_code, 200)
         self.assertIn('30/12/2026 — 12/01/2027', self.html())
 
@@ -299,6 +299,88 @@ class OtherWaysTests(VacationTestCase):
     def test_the_public_api_does_not_show_the_order(self):
         self.grant()
         self.assertNotIn('55-т', self.client.get(f'/api/employees/{self.employee.slug}/').content.decode())
+
+
+class StudyLeaveTests(VacationTestCase):
+    """«Ўқув таътилига чиқариш» — меҳнат таътили билан бир хил тартибда, ўз ҳолати билан."""
+
+    def study(self, **fields):
+        return self.grant(leave_type='study_leave', **fields)
+
+    def test_the_same_order_with_its_own_status(self):
+        response = self.study()
+        self.assertEqual((response.status_code, response.json()['message']), (200, 'Ходим ўқув таътилига чиқарилди'))
+        self.assertEqual(self.status(), 'study_leave')
+        self.assertEqual(AuditLog.objects.get().action, 'study_leave')
+        page = self.html()
+        self.assertIn('Ўқув таътилида</p>', page)
+        self.assertIn('id="openStudyLeaveReturnButton"', page)
+        self.assertIn('id="openVacationGrantButton"', page)
+        self.assertIn('Ўқув таътилига чиқарилган', page)
+
+        self.assertRefused(self.give_back(), 'меҳнат таътилида эмас')
+        self.assertEqual(self.give_back(leave_type='study_leave').status_code, 200)
+        self.assertEqual(self.status(), 'working')
+
+    def test_it_ends_by_itself(self):
+        self.study()
+        vacations.sync_vacations(date(2027, 1, 12))
+        self.assertEqual(self.status(), 'study_leave')
+        vacations.sync_vacations(date(2027, 1, 13))
+        self.assertEqual(self.status(), 'working')
+        self.assertEqual(AuditLog.objects.latest('id').action, 'study_leave_end')
+
+    def test_the_days_do_not_overlap_with_the_vacation(self):
+        self.grant()
+        self.assertRefused(self.study(start='12/01/2027', end='20/01/2027'), 'меҳнат таътилига тўғри келади: 30/12/2026 — 12/01/2027')
+        self.assertEqual(self.status(), 'vacation')
+
+    def test_it_may_follow_the_vacation(self):
+        self.grant()
+        self.assertEqual(self.study(start='13/01/2027', end='20/01/2027').status_code, 200)
+        page = self.html()
+        self.assertIn('id="VacationBanner"', page)
+        self.assertIn('id="StudyLeaveBanner"', page)
+        for day, status in ((12, 'vacation'), (13, 'study_leave'), (20, 'study_leave'), (21, 'working')):
+            self.assertTrue(vacations.sync_vacations(date(2027, 1, day)))
+            self.assertEqual(self.status(), status, day)
+
+    def test_another_leave_picked_on_the_card_ends_the_current_one(self):
+        self.grant()
+        self.patch_card(work_status='study_leave')
+        self.assertIsNotNone(EmployeeVacation.objects.get().closed_at)
+        self.assertIn('Буйруғи ва санаси киритилмаган', self.html())
+
+    def test_unknown_type(self):
+        self.assertRefused(self.grant(leave_type='sick_leave'), 'leave_type')
+
+
+class ListBadgeTests(VacationTestCase):
+    def rows(self):
+        with on(TODAY):
+            data = self.client.get('/api/template/employees/').json()['data']
+        return {row['id']: (row['work_status'], row['leave_end_date']) for row in data}
+
+    def test_the_list_knows_the_last_day(self):
+        self.grant()
+        self.assertEqual(self.rows(), {self.employee.pk: ('vacation', '12/01/2027'), self.substitute.pk: (None, '')})
+        self.give_back()
+        self.grant(start='10/01/2027', end='20/01/2027')   # ҳали бошланмаган: рўйхатда белги йўқ
+        self.assertEqual(self.rows()[self.employee.pk], (None, ''))
+
+    def test_every_leave_type_has_a_badge(self):
+        web = Client(HTTP_HOST='192.168.101.6')
+        web.force_login(self.admin)
+        page = web.get('/employees/').content.decode()
+        badges = page[page.index('const LEAVE_BADGES'):page.index('function leaveBadge')]
+        for leave_type, texts in vacations.LEAVE_TYPES.items():
+            self.assertIn(f'{leave_type}: {{', badges)
+            self.assertIn(f"label: '{texts['name']} таътилида'", badges)
+            self.assertIn(texts['icon'], badges)
+
+    def test_other_systems_do_not_get_it(self):
+        self.grant()
+        self.assertNotIn('leave_end_date', self.client.get(f'/api/employees/{self.employee.slug}/').json())
 
 
 class AuditTests(VacationTestCase):

@@ -38,6 +38,11 @@ class RehireTestCase(TransferTestCase):
 
 
 class RehireTests(RehireTestCase):
+    def test_the_grade_can_be_changed_by_the_same_order(self):
+        Employee.objects.filter(pk=self.employee.pk).update(grade='4')
+        self.assertEqual(self.rehire(grade='5*').status_code, 200)
+        self.assertEqual(Employee.objects.get(pk=self.employee.pk).grade, '5*')
+
     def test_the_employee_comes_back_with_the_same_data(self):
         Employee.objects.filter(pk=self.employee.pk).update(phone_number_1='+998 90 111 22 33', passport_series='AA', passport_number='1234567')
 

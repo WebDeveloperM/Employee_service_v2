@@ -38,7 +38,7 @@ def close_employment(employee, record, rehired_by_username):
 
 
 class EmployeeRehireTemplateView(APIView):
-    """POST {date_of_employment, order_number, order_date, department_id, section_id, staff_position_id | position}.
+    """POST {date_of_employment, order_number, order_date, department_id, section_id, staff_position_id | position, grade}.
 
     Ходимнинг барча маълумоти (табель, фото, ҳужжатлар) жойида: янги ходим яратилмайди. Логини яна ишлайди.
     """

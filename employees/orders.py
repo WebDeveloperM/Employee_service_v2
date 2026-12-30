@@ -6,6 +6,7 @@
 (partials/order_history_modal.html); API жавобларида йўқ.
 """
 from .latin import add_override
+from .vacations import LEAVE_TYPES
 
 
 def _hire(employment_date, order_number, order_date, previous):
@@ -33,6 +34,7 @@ def _vacations(vacations):
         'order_number': vacation.order_number,
         'order_date': vacation.order_date,
         'vacation': vacation,
+        'leave': LEAVE_TYPES[vacation.leave_type],
         'by': vacation.granted_by_username,
         'created_at': vacation.created_at,
     } for vacation in vacations]

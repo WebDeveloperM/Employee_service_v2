@@ -1597,6 +1597,19 @@
         loadEmployees(1);
     }
 
+    // Меҳнат ёки ўқув таътилидаги ходимнинг исми остидаги белги; буйруғи бор бўлса, охирги куни билан.
+    const LEAVE_BADGES = {
+        vacation: { icon: 'fa-umbrella-beach', label: 'Меҳнат таътилида' },
+        study_leave: { icon: 'fa-graduation-cap', label: 'Ўқув таътилида' },
+    };
+
+    function leaveBadge(employee) {
+        const badge = employee.is_active === false ? null : LEAVE_BADGES[employee.work_status];
+        if (!badge) return '';
+        const until = employee.leave_end_date ? ` · ${employee.leave_end_date} гача` : '';
+        return `<span class="mt-2 inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-bold text-amber-700"><i class="fas ${badge.icon}"></i>${badge.label}${until}</span>`;
+    }
+
     function renderEmployees() {
         const tableBody = document.getElementById('employeesTableBody');
         const emptyState = document.getElementById('emptyState');
@@ -1685,7 +1698,10 @@
                 <td class="px-4 py-4">
                     <div class="flex items-center gap-4">
                         ${photo}
-                        <div class="font-semibold text-slate-900">${escapeHtml(fullName)}</div>
+                        <div>
+                            <div class="font-semibold text-slate-900">${escapeHtml(fullName)}</div>
+                            ${leaveBadge(employee)}
+                        </div>
                     </div>
                 </td>
                 <td class="w-[240px] px-4 py-4 text-slate-700">${escapeHtml(employee.section?.name || '—')}</td>
@@ -1776,6 +1792,7 @@
     // «Ҳолати» ходим карточкасидаги каби: Фаол / таътил, сафар, касаллик, бола парвариши / Фаол эмас.
     const EXPORT_WORK_STATUS_LABELS = {
         vacation: 'Меҳнат таътилида',
+        study_leave: 'Ўқув таътилида',
         business_trip: 'Хизмат сафарида',
         sick_leave: 'Касаллик таътилида',
         childcare_leave: 'Бола парваришлаш таътилида',

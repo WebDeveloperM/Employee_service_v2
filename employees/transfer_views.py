@@ -30,6 +30,7 @@ class TransferSerializer(OrderSerializer):
     position_suffix_latin = serializers.CharField(allow_blank=True, required=False)
     position = serializers.CharField(allow_blank=True, default='')
     position_latin = serializers.CharField(allow_blank=True, default='')
+    grade = serializers.CharField(allow_blank=True, required=False)   # юборилмаса, даража ўзгармайди
 
     def validate(self, attrs):
         section = attrs['section_id']
@@ -57,6 +58,7 @@ def workplace_names(employee, side):
         f'{side}_section_name_latin': section.name_latin if section else '',
         f'{side}_position': ' '.join((employee.position or '').split()),
         f'{side}_position_latin': ' '.join((employee.position_latin or '').split()),
+        f'{side}_grade': employee.grade or '',
     }
 
 
@@ -64,6 +66,8 @@ def new_workplace_data(employee, data):
     """Текширилган сўров → EmployeeSerializer учун майдонлар."""
     section = data['section_id']
     fields = {'department_id': data['department_id'].pk, 'section_id': section.pk if section else None}
+    if 'grade' in data:
+        fields['grade'] = data['grade']
     if not data['without_staff']:
         names = ('staff_position_id', 'position_suffix', 'position_suffix_latin')
         return fields | {name: data[name] for name in names if name in data}
@@ -74,7 +78,10 @@ def new_workplace_data(employee, data):
 
 
 class EmployeeTransferTemplateView(APIView):
-    """POST {department_id, section_id, staff_position_id | position, order_number, order_date}: ходим дарҳол ўтади."""
+    """POST {department_id, section_id, staff_position_id | position, grade, order_number, order_date}: ходим дарҳол ўтади.
+
+    Ҳозирги иш жойининг ўзи юборилса, фақат даража (разряд) ўзгаради.
+    """
 
     permission_classes = [IsAuthenticated, IsAdminOrHrRole]
 
@@ -93,13 +100,19 @@ class EmployeeTransferTemplateView(APIView):
                 raise serializers.ValidationError({'order_date': [
                     f'Ишга қабул қилинган санадан ({employee.date_of_employment:%d/%m/%Y}) олдин бўлиши мумкин эмас.',
                 ]})
-            before, old_names = workplace(employee), workplace_names(employee, 'from')
+            before, old_grade, old_names = workplace(employee), employee.grade or '', workplace_names(employee, 'from')
             writer = EmployeeSerializer(employee, data=new_workplace_data(employee, data), partial=True, context={'request': request})
             writer.is_valid(raise_exception=True)
             extra = {'staff_position': None} if data['without_staff'] else {}
-            employee = writer.save(date_of_change_position=data['order_date'], **extra)
-            if workplace(employee) == before:
-                raise serializers.ValidationError({'detail': 'Ходим ҳозир ҳам шу цех, бўлим ва лавозимда ишлайди: бошқасини танланг.'})
+            employee = writer.save(**extra)
+            moved = workplace(employee) != before
+            if moved:
+                employee.date_of_change_position = data['order_date']
+                employee.save(update_fields=['date_of_change_position'])
+            elif (employee.grade or '') == old_grade:
+                raise serializers.ValidationError({
+                    'detail': 'Ходим ҳозир ҳам шу цех, бўлим ва лавозимда ишлайди: бошқасини танланг ёки даражасини ўзгартиринг.',
+                })
             if employee.department_id != before[0]:
                 # Ўринбосар ходим билан бир цехдан бўлади (replacements.py): бошқа цехга ўтганда у тайинловлар тугайди.
                 EmployeeReplacement.objects.filter(Q(employee=employee) | Q(substitute=employee)).delete()
@@ -110,4 +123,5 @@ class EmployeeTransferTemplateView(APIView):
 
         security_log.info('employee transferred: employee=%s tabel=%s transfer=%s username=%r ip=%s',
                           employee.pk, employee.tabel_number, transfer.pk, request.user.get_username(), client_ip(request))
-        return Response({'success': True, 'message': 'Ходим бошқа ишга ўтказилди', 'data': {'slug': employee.slug}})
+        message = 'Ходим бошқа ишга ўтказилди' if moved else 'Ходимнинг даражаси ўзгартирилди'
+        return Response({'success': True, 'message': message, 'data': {'slug': employee.slug}})

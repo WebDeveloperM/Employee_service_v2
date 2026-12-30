@@ -1,8 +1,9 @@
-"""Меҳнат таътили: буйруқ билан чиқариш, қайтариш ва муддати билан ўзи бошланиб-тугаши.
+"""Меҳнат ва ўқув таътиллари: буйруқ билан чиқариш, қайтариш ва муддати билан ўзи бошланиб-тугаши.
 
 Рўйхатлар, штат, статистика ва бошқа тизимлар API си Employee.work_status га қарайди, шунинг учун таътил бошланганда ва
 тугаганда айнан шу майдон ўзгаради. Серверда режалаштирувчи (cron) йўқ: VacationMiddleware ҳар куни биринчи сўровдан олдин
-sync_vacations() ни ишга туширади, яъни эскирган ҳолатни ҳеч ким кўрмайди.
+sync_vacations() ни ишга туширади: сайт ва API да эскирган ҳолат кўринмайди. docflow ходим ҳолатини базадан тўғридан-тўғри
+ўқийди — у янги ҳолатни шу биринчи сўровдан кейин кўради.
 """
 import logging
 import threading
@@ -13,28 +14,47 @@ from django.db.models import Q
 from django.utils import timezone
 
 from . import audit
-from .models import Employee, EmployeeVacation, WORK_STATUS_OVER_STAFF, WORK_STATUS_VACATION
+from .models import Employee, EmployeeVacation, WORK_STATUS_OVER_STAFF, WORK_STATUS_STUDY_LEAVE, WORK_STATUS_VACATION
 from .replacements import clear_replacement
 
 logger = logging.getLogger(__name__)
 RETRY_SECONDS = 60   # хатодан кейин (масалан, база уланмади) қайта уриниш оралиғи
 
+# Таътил турлари. name — «… таътилига чиқариш», «… таътилида» каби матнларнинг бошланиши; key — саҳифадаги id лар учун.
+LEAVE_TYPES = {
+    WORK_STATUS_VACATION: {'key': 'Vacation', 'name': 'Меҳнат', 'icon': 'fa-umbrella-beach'},
+    WORK_STATUS_STUDY_LEAVE: {'key': 'StudyLeave', 'name': 'Ўқув', 'icon': 'fa-graduation-cap'},
+}
 
-def open_vacation(employee):
-    """Ҳали якунланмаган таътил: ҳозирги ёки олдиндан расмийлаштирилган. Ходимда биттадан ошмайди."""
-    return EmployeeVacation.objects.filter(employee=employee, closed_at__isnull=True).first()
+
+def open_vacations(employee):
+    """Ҳали якунланмаган таътиллар: ҳозирги ва олдиндан расмийлаштирилганлари. Ҳар туридан биттадан ошмайди, саналари кесишмайди."""
+    return EmployeeVacation.objects.filter(employee=employee, closed_at__isnull=True).order_by('start_date')
 
 
-def vacation_state(employee):
-    """Карточка учун: None ёки {'kind', 'record'}.
+def leave_states(employee):
+    """Карточка учун ҳар бир таътил тури: LEAVE_TYPES + {'type', 'kind', 'record'}.
 
-    kind: current — таътилда; planned — буйруғи бор, лекин ҳали бошланмаган; unrecorded — «Ҳолати» қўлда (ёки docflow да)
-    танланган, буйруғи ва санаси киритилмаган.
+    kind: None — бу таътилда эмас; current — таътилда; planned — буйруғи бор, лекин ҳали бошланмаган; unrecorded —
+    «Ҳолати» қўлда (ёки docflow да) танланган, буйруғи ва санаси киритилмаган.
     """
-    record = open_vacation(employee)
-    if record is not None:
-        return {'kind': 'current' if record.is_started else 'planned', 'record': record}
-    return {'kind': 'unrecorded', 'record': None} if employee.status_key == WORK_STATUS_VACATION else None
+    records = {record.leave_type: record for record in open_vacations(employee)}
+    states = []
+    for leave_type, texts in LEAVE_TYPES.items():
+        record = records.get(leave_type)
+        if record is not None:
+            kind = 'current' if record.is_started else 'planned'
+        else:
+            kind = 'unrecorded' if employee.status_key == leave_type else None
+        states.append({**texts, 'type': leave_type, 'kind': kind, 'record': record})
+    return states
+
+
+def leave_end_dates(employee_ids):
+    """Рўйхатдаги белги учун: {ходим id си: таътилнинг охирги куни}. Буйруғи киритилмаганлар бу ерда йўқ."""
+    return dict(EmployeeVacation.objects.filter(
+        employee_id__in=employee_ids, closed_at__isnull=True, is_started=True,
+    ).values_list('employee_id', 'end_date'))
 
 
 def _set_status(employee, status):
@@ -43,12 +63,12 @@ def _set_status(employee, status):
 
 
 def start_vacation(employee, vacation):
-    """Таътил бошланди: «Ҳолати» — «Меҳнат таътилида»."""
+    """Таътил бошланди: «Ҳолати» — «Меҳнат таътилида» ёки «Ўқув таътилида»."""
     vacation.is_started = True
     if employee.work_status == WORK_STATUS_OVER_STAFF:
         vacation.previous_status = WORK_STATUS_OVER_STAFF   # вақтинча ҳолат эмас: таътилдан кейин қайтарилади
     vacation.save(update_fields=['is_started', 'previous_status'])
-    _set_status(employee, WORK_STATUS_VACATION)
+    _set_status(employee, vacation.leave_type)
 
 
 def close_vacation(vacation, *, returned_date=None, username=''):
@@ -66,11 +86,12 @@ def back_to_work(employee, vacation=None):
 
 def close_when_status_changed(sender, instance, created, raw=False, **kwargs):
     """Ҳолат бошқа йўл билан ўзгарди (карточкадаги «Ҳолати», docflow, архив): таътил очиқ қолиб кетмасин."""
-    if raw or created or (instance.status_key == WORK_STATUS_VACATION and not instance.is_deleted):
+    if raw or created:
         return
     vacations = EmployeeVacation.objects.filter(employee=instance, closed_at__isnull=True)
     if not instance.is_deleted:
-        vacations = vacations.filter(is_started=True)   # олдиндан расмийлаштирилгани ўз кунида бошланади
+        # Олдиндан расмийлаштирилгани ўз кунида бошланади.
+        vacations = vacations.filter(is_started=True).exclude(leave_type=instance.status_key)
     for vacation in vacations:
         vacation.employee = instance
         returned = None if instance.is_deleted or not vacation.is_started else timezone.localdate()
@@ -82,20 +103,18 @@ def sync_employee(employee_id, today):
     """Қулфлангандан кейин қайта текширилади: бошқа жараён (gunicorn worker) улгурган бўлиши мумкин."""
     with audit.system_context(), transaction.atomic():
         employee = Employee.objects.select_for_update(of=('self',)).get(pk=employee_id)
-        vacation = open_vacation(employee)
-        if vacation is None:
-            return
         works_here = employee.is_active and not employee.is_deleted
-        if not vacation.is_started and works_here and vacation.start_date <= today:
-            if vacation.end_date >= today:
-                start_vacation(employee, vacation)
-            else:   # бутун таътил давомида сайтга ҳеч ким кирмаган: ҳолатни ўзгартиришга ҳожат қолмаган
-                vacation.is_started = True
-                vacation.save(update_fields=['is_started'])
-        if vacation.end_date < today:
-            close_vacation(vacation)
-            if vacation.is_started and employee.status_key == WORK_STATUS_VACATION:
-                back_to_work(employee, vacation)
+        for vacation in open_vacations(employee):   # саналари кесишмайди: аввалгиси ёпилади, кейин кейингиси бошланади
+            if not vacation.is_started and works_here and vacation.start_date <= today:
+                if vacation.end_date >= today:
+                    start_vacation(employee, vacation)
+                else:   # бутун таътил давомида сайтга ҳеч ким кирмаган: ҳолатни ўзгартиришга ҳожат қолмаган
+                    vacation.is_started = True
+                    vacation.save(update_fields=['is_started'])
+            if vacation.end_date < today:
+                close_vacation(vacation)
+                if vacation.is_started and employee.status_key == vacation.leave_type:
+                    back_to_work(employee, vacation)
 
 
 def sync_vacations(today=None):
@@ -105,7 +124,7 @@ def sync_vacations(today=None):
         Q(end_date__lt=today) | Q(is_started=False, start_date__lte=today, employee__is_active=True),
     )
     done = True
-    for employee_id in list(due.order_by('employee_id').values_list('employee_id', flat=True)):
+    for employee_id in list(due.order_by('employee_id').values_list('employee_id', flat=True).distinct()):
         try:
             sync_employee(employee_id, today)
         except Exception:   # битта ходимдаги хато қолганларини тўхтатмасин

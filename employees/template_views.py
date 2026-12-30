@@ -32,11 +32,13 @@ from .pki import generate_employee_pfx
 from .replacements import CANDIDATE_LIMIT, substitute_candidates
 from .sections_tree import SectionIndex, delete_section_or_400, order_depth_first
 from .serializers import (
+    EMPLOYEE_DATE_OUTPUT_FORMAT,
     DepartmentSerializer, EmployeeCategorySerializer, EmployeeSerializer, PositionCategorySerializer,
     SectionSerializer, UserProfileSerializer, WorkScheduleSerializer,
 )
 from .staff import StaffTreeOrder
 from .thumbnails import thumbnail_url
+from .vacations import leave_end_dates
 
 
 class StandardResultsSetPagination(PageNumberPagination):
@@ -446,6 +448,10 @@ class EmployeeListCreateTemplateView(generics.ListCreateAPIView):
                          changes=[audit.change('Ходимлар сони', '', len(ordered_ids))], request=request)
         if page_ids is not None:
             serializer = self.get_serializer(self.employees_in_tree_order(page_ids), many=True)
+            leave_ends = leave_end_dates(page_ids)   # EmployeeSerializer да эмас: у бошқа тизимларга ҳам жавоб беради
+            for item in serializer.data:
+                end = leave_ends.get(item['id'])
+                item['leave_end_date'] = end.strftime(EMPLOYEE_DATE_OUTPUT_FORMAT) if end else ''
             return Response({
                 'success': True,
                 'message': 'Ходимлар муваффақиятли олинди',
