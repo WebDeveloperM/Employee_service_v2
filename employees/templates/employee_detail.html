@@ -2,7 +2,35 @@
 {% load assets %}
 
 {# IMask (телефон ва сана маскаси) — фақат ходим формаларида керак; defer: DOMContentLoaded дан олдин тайёр бўлади. #}
-{% block extra_head %}<script src="{% asset 'vendor/imask/imask.min.js' %}" defer></script>{% endblock %}
+{% block extra_head %}<script src="{% asset 'vendor/imask/imask.min.js' %}" defer></script>
+{% if page_mode == 'edit' %}
+<style>
+    /* «Лавозим» рўйхатида «бўш иш ўрни йўқ» қизил. Оддий <select> да браузер option нинг фақат ҳаммасини бўяй олади —
+       эски браузерда бутун қатор қизил; янгисида (appearance: base-select) фақат шу матн. */
+    #staff_position_id option.no-vacancy { color: #dc2626; }
+    @supports (appearance: base-select) {
+        #staff_position_id, #staff_position_id::picker(select) { appearance: base-select; }
+        /* Узун ном ўнгдаги белги тагига кирмасин: матн қирқилади, белги эса фонда. */
+        #staff_position_id {
+            align-items: center; padding-right: 1.6rem; overflow: clip; overflow-clip-margin: content-box; white-space: nowrap;
+            background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%23000' stroke-width='1.8'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 0.5rem center / 0.6rem;
+        }
+        #staff_position_id::picker-icon { display: none; }
+        #staff_position_id::picker(select) {
+            position-try-order: normal;   /* пастга очилади (жой бўлмаса — юқорига) */
+            max-width: min(36rem, 92vw); max-height: 20rem; margin-top: 0.25rem; padding: 0.25rem;
+            border: 1px solid var(--line); border-radius: 0.8rem; background: #fff; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+        }
+        #staff_position_id option { display: block; padding: 0.45rem 0.7rem; border-radius: 0.5rem; white-space: normal; }
+        #staff_position_id option::checkmark { display: none; }
+        #staff_position_id option:hover, #staff_position_id option:focus { background: var(--primary-soft); outline: none; }
+        #staff_position_id option:checked { background: var(--primary-soft); font-weight: 700; }
+        #staff_position_id option.no-vacancy { color: inherit; }
+        #staff_position_id option .no-vacancy-text { color: #dc2626; font-weight: 600; }
+    }
+</style>
+{% endif %}
+{% endblock %}
 
 {% block title %}{% if page_mode == 'edit' %}Ходимни таҳрирлаш{% else %}Ходимни кўриш{% endif %} - Ходимлар хизмати{% endblock %}
 
@@ -981,8 +1009,19 @@
             options.push(new Option(state.failed ? employee.position : `${employee.position} — штат жадвалида йўқ`, KEEP_POSITION));
         }
         rows.forEach(row => {
-            const place = Number(row.vacant) > 0 ? `бўш иш ўрни: ${staffNumber(row.vacant)}` : 'бўш иш ўрни йўқ';
-            options.push(new Option(row === ownRow ? row.name : `${row.name} — ${place}`, row.id));
+            if (row === ownRow) {
+                options.push(new Option(row.name, row.id));
+            } else if (Number(row.vacant) > 0) {
+                options.push(new Option(`${row.name} — бўш иш ўрни: ${staffNumber(row.vacant)}`, row.id));
+            } else {
+                const option = new Option(`${row.name} — `, row.id);
+                const note = document.createElement('span');
+                note.className = 'no-vacancy-text';
+                note.textContent = 'бўш иш ўрни йўқ';
+                option.className = 'no-vacancy';
+                option.append(note);
+                options.push(option);
+            }
         });
         select.replaceChildren(...options);
 
