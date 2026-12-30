@@ -40,6 +40,11 @@
     <div class="panel-card rounded-[28px] p-6 lg:p-8">
         <div class="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
             <div>
+                <a href="{% if archive_record %}/report/{% else %}/employees/{% endif %}"
+                    class="mb-4 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50">
+                    <i class="fas fa-arrow-left"></i>
+                    {% if archive_record %}Ҳисоботга{% else %}Рўйхатга{% endif %}
+                </a>
                 <p class="mb-2 text-sm font-bold uppercase tracking-[0.22em] text-slate-400">Ходим карточкаси</p>
                 <h2 class="font-display text-3xl font-bold text-slate-900">
                     {% if page_mode == 'edit' %}Ходимни таҳрирлаш{% else %}Ходимни кўриш{% endif %}
@@ -55,13 +60,7 @@
                     <span class="rounded-full bg-slate-100 px-2 text-xs font-bold text-slate-600">{{ order_history|length }}</span>
                 </button>
                 {% endif %}
-                <a href="{% if archive_record %}/report/{% else %}/employees/{% endif %}"
-                    class="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-bold text-slate-700">
-                    <i class="fas fa-arrow-left"></i>
-                    {% if archive_record %}Ҳисоботга{% else %}Рўйхатга{% endif %}
-                </a>
                 {% if page_mode == 'edit' %}
-                <div class="hidden w-full xl:block"></div>{# кенг экранда амаллар иккинчи қаторга тушади #}
                 <button type="button" id="openTransferModalButton" onclick="openTransferModal()"
                     class="inline-flex items-center gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm font-bold text-[var(--info)]">
                     <i class="fas fa-right-left"></i>
