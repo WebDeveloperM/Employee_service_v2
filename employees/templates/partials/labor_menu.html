@@ -15,17 +15,17 @@
             Бошқа ишга ўтказиш
         </button>
         {% for leave in leaves %}
-        {% if leave.kind %}
-        <button type="button" id="open{{ leave.key }}ReturnButton" onclick="openLeaveModal('{{ leave.key }}Return')"
-            class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-50">
-            <i class="fas fa-rotate-left w-5 text-center text-emerald-700"></i>
-            {{ leave.name }} {% if leave.kind == 'planned' %}таътилини бекор қилиш{% else %}таътилидан қайтариш{% endif %}
-        </button>
-        {% else %}
+        {% if leave.action == 'grant' %}
         <button type="button" id="open{{ leave.key }}GrantButton" onclick="openLeaveModal('{{ leave.key }}Grant')"
             class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-50">
             <i class="fas {{ leave.icon }} w-5 text-center text-amber-700"></i>
-            {{ leave.name }} таътилига чиқариш
+            {{ leave.name }}га {{ leave.verb }}иш
+        </button>
+        {% elif leave.action %}
+        <button type="button" id="open{{ leave.key }}ReturnButton" onclick="openLeaveModal('{{ leave.key }}Return')"
+            class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-bold text-slate-700 hover:bg-slate-50">
+            <i class="fas fa-rotate-left w-5 text-center text-emerald-700"></i>
+            {{ leave.name }}{% if leave.action == 'cancel' %}ни бекор қилиш{% else %}дан қайтариш{% endif %}
         </button>
         {% endif %}
         {% endfor %}

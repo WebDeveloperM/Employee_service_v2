@@ -1,4 +1,4 @@
-"""Меҳнат ва ўқув таътилига чиқариш, таътилдан қайтариш API си (таҳрирлаш саҳифаси учун). Фақат администратор ва HR."""
+"""Меҳнат ва ўқув таътилига чиқариш, таътилдан қайтариш, хизмат сафарига юбориш API си (таҳрирлаш саҳифаси учун). Фақат администратор ва HR."""
 from datetime import timedelta
 
 from django.db import transaction
@@ -38,14 +38,15 @@ class VacationSerializer(LeaveTypeSerializer, OrderSerializer):
 
     def validate(self, attrs):
         start, end, today = attrs['start_date'], attrs['end_date'], timezone.localdate()
+        short = LEAVE_TYPES[attrs['leave_type']]['short']
         if end < start:
             raise serializers.ValidationError({'end_date': 'Бошланиш санасидан олдин бўлиши мумкин эмас.'})
         if end < today:
-            raise serializers.ValidationError({'end_date': 'Бу сана ўтиб кетган: таътил тугаган бўлади.'})
+            raise serializers.ValidationError({'end_date': f'Бу сана ўтиб кетган: {short.lower()} тугаган бўлади.'})
         if start > today + timedelta(days=MAX_DAYS):
             raise serializers.ValidationError({'start_date': 'Йил нотўғри киритилган.'})
         if (end - start).days >= MAX_DAYS:
-            raise serializers.ValidationError({'end_date': 'Таътил бир йилдан узун бўлиши мумкин эмас.'})
+            raise serializers.ValidationError({'end_date': f'{short} бир йилдан узун бўлиши мумкин эмас.'})
         return attrs
 
 
@@ -72,18 +73,20 @@ class EmployeeVacationTemplateView(APIView):
         serializer = VacationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        leave = LEAVE_TYPES[data['leave_type']]
+        name, short, verb = leave['name'], leave['short'].lower(), leave['verb']
 
         with transaction.atomic():
             employee = lock_employee(pk)
             if not employee.is_active:
-                refuse('Ходим «Фаол эмас»: уни таътилга чиқариб бўлмайди.')
+                refuse(f'Ходим «Фаол эмас»: уни {short}га {verb}иб бўлмайди.')
             for other in open_vacations(employee):
                 period = f'{other.start_date:%d/%m/%Y} — {other.end_date:%d/%m/%Y}'
                 other_name = LEAVE_TYPES[other.leave_type]['name']
                 if other.leave_type == data['leave_type']:
-                    refuse(f'Ходимга {other_name.lower()} таътили расмийлаштирилган: {period}.')
+                    refuse(f'Ходимга {other_name.lower()} расмийлаштирилган: {period}.')
                 if data['start_date'] <= other.end_date and other.start_date <= data['end_date']:
-                    refuse(f'Бу кунлар ходимнинг {other_name.lower()} таътилига тўғри келади: {period}.')
+                    refuse(f'Бу кунлар ходимнинг {other_name.lower()}га тўғри келади: {period}.')
             if employee.date_of_employment and data['start_date'] < employee.date_of_employment:
                 raise serializers.ValidationError({'start_date': [
                     f'Ишга қабул қилинган санадан ({employee.date_of_employment:%d/%m/%Y}) олдин бўлиши мумкин эмас.',
@@ -97,16 +100,18 @@ class EmployeeVacationTemplateView(APIView):
 
         security_log.info('employee vacation granted: employee=%s tabel=%s vacation=%s username=%r ip=%s',
                           employee.pk, employee.tabel_number, vacation.pk, request.user.get_username(), client_ip(request))
-        name = LEAVE_TYPES[vacation.leave_type]['name']
         message = (
-            f'Ходим {name.lower()} таътилига чиқарилди' if started
-            else f'{name} таътили расмийлаштирилди: {vacation.start_date:%d/%m/%Y} дан бошланади'
+            f'Ходим {name.lower()}га {verb}илди' if started
+            else f'{name} расмийлаштирилди: {vacation.start_date:%d/%m/%Y} дан бошланади'
         )
         return Response({'success': True, 'message': message, 'data': {'slug': employee.slug}})
 
 
 class EmployeeVacationReturnTemplateView(APIView):
-    """POST {leave_type, returned_date} (сукут — бугун): ходим муддатидан олдин ишга қайтди. Бошланмаган таътил эса бекор қилинади."""
+    """POST {leave_type, returned_date} (сукут — бугун): ходим муддатидан олдин ишга қайтди. Бошланмагани эса бекор қилинади.
+
+    Бошланган хизмат сафари бу ерда якунланмайди (LEAVE_TYPES даги recall): у ўз муддатида тугайди.
+    """
 
     permission_classes = [IsAuthenticated, IsAdminOrHrRole]
 
@@ -115,17 +120,19 @@ class EmployeeVacationReturnTemplateView(APIView):
         serializer.is_valid(raise_exception=True)
         returned_date = serializer.validated_data.get('returned_date') or timezone.localdate()
         leave_type = serializer.validated_data['leave_type']
-        name = LEAVE_TYPES[leave_type]['name']
+        name, recall = LEAVE_TYPES[leave_type]['name'], LEAVE_TYPES[leave_type]['recall']
         username = request.user.get_username()
 
         with transaction.atomic():
             employee = lock_employee(pk)
             vacation = open_vacations(employee).filter(leave_type=leave_type).first()
             if vacation is None and employee.status_key != leave_type:
-                refuse(f'Ходим {name.lower()} таътилида эмас.')
+                refuse(f'Ходим {name.lower()}да эмас.')
             if vacation is not None and not vacation.is_started:
                 close_vacation(vacation, username=username)
-                message = f'{name} таътили бекор қилинди'
+                message = f'{name} бекор қилинди'
+            elif not recall:
+                refuse(f'{name}дан муддатидан олдин қайтарилмайди.')
             else:
                 if vacation is not None:
                     if returned_date < vacation.start_date:
@@ -134,7 +141,7 @@ class EmployeeVacationReturnTemplateView(APIView):
                         ]})
                     close_vacation(vacation, returned_date=returned_date, username=username)
                 back_to_work(employee, vacation)
-                message = f'Ходим {name.lower()} таътилидан қайтарилди'
+                message = f'Ходим {name.lower()}дан қайтарилди'
 
         security_log.info('employee vacation closed: employee=%s tabel=%s vacation=%s username=%r ip=%s',
                           employee.pk, employee.tabel_number, getattr(vacation, 'pk', None), username, client_ip(request))

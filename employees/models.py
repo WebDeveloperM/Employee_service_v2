@@ -41,8 +41,10 @@ WORK_STATUS_CHOICES = [
     (WORK_STATUS_OVER_STAFF, 'св.шт.'),
 ]
 
-# Буйруқ ва муддат билан бериладиган таътиллар (EmployeeVacation). Қиймати — таътил давомидаги иш ҳолати.
-LEAVE_TYPE_CHOICES = [(WORK_STATUS_VACATION, 'Меҳнат таътили'), (WORK_STATUS_STUDY_LEAVE, 'Ўқув таътили')]
+# Буйруқ ва муддат билан бериладиган таътиллар ва хизмат сафари (EmployeeVacation). Қиймати — шу давомдаги иш ҳолати.
+LEAVE_TYPE_CHOICES = [
+    (WORK_STATUS_VACATION, 'Меҳнат таътили'), (WORK_STATUS_STUDY_LEAVE, 'Ўқув таътили'), (WORK_STATUS_BUSINESS_TRIP, 'Хизмат сафари'),
+]
 
 # Ходим формасидаги «Ҳолати» танлови: Фаол + юқоридаги ҳолатлар + Фаол эмас.
 STATUS_WORKING = 'working'
@@ -448,7 +450,7 @@ class EmployeePastEmployment(models.Model):
 
 
 class EmployeeVacation(models.Model):
-    """Буйруқ билан берилган меҳнат ёки ўқув таътили («Меҳнат муносабатлари» рўйхати). Ҳар бири — алоҳида ёзув (employees/vacations.py).
+    """Буйруқ билан берилган меҳнат ёки ўқув таътили, хизмат сафари («Меҳнат муносабатлари» рўйхати). Ҳар бири — алоҳида ёзув (employees/vacations.py).
 
     Таътил давомида Employee.work_status = leave_type. closed_at бўш — таътил ҳали тугамаган (ёки бошланмаган).
     """
@@ -664,6 +666,8 @@ AUDIT_ACTION_CHOICES = [
     ('vacation_end', 'Меҳнат таътили якунланди'),
     ('study_leave', 'Ўқув таътилига чиқарилди'),
     ('study_leave_end', 'Ўқув таътили якунланди'),
+    ('business_trip', 'Хизмат сафарига юборилди'),
+    ('business_trip_end', 'Хизмат сафари якунланди'),
     ('login', 'Тизимга кирди'),
     ('logout', 'Тизимдан чиқди'),
     ('login_failed', 'Кириш уриниши: парол нотўғри'),

@@ -24,7 +24,7 @@ from .authentication import ServiceApiUser
 from .models import (
     AUDIT_ROLE_SERVICE, AUDIT_ROLE_SYSTEM, AuditLog, BnpzIdClient, Department, Employee, EmployeeArchive,
     EmployeeBaseImageChangeLog, EmployeeCategory, EmployeeCertificate, EmployeeDocument, EmployeePastEmployment,
-    EmployeeReplacement, EmployeeTransfer, EmployeeVacation, PositionCategory, ROLE_ADMIN, Section, StaffPosition, Timekeeper, UserProfile,
+    EmployeeReplacement, EmployeeTransfer, EmployeeVacation, PositionCategory, ROLE_ADMIN, Section, StaffPosition, Timekeeper, UserProfile, WORK_STATUS_BUSINESS_TRIP,
     WorkSchedule,
 )
 from .security import client_ip
@@ -412,8 +412,9 @@ def vacation_saved(sender, instance, created, raw=False, update_fields=None, **k
     if raw:
         return
     if created:
+        short = 'Сафар' if instance.leave_type == WORK_STATUS_BUSINESS_TRIP else 'Таътил'
         track_employee(instance.employee_id, instance.leave_type, [
-            *order_changes(instance), new_value('Таътил бошланиши', instance, 'start_date'), new_value('Таътил тугаши', instance, 'end_date'),
+            *order_changes(instance), new_value(f'{short} бошланиши', instance, 'start_date'), new_value(f'{short} тугаши', instance, 'end_date'),
         ])
     elif 'closed_at' in (update_fields or ()) and not instance.employee.is_deleted:   # ишдан бўшаганда амалнинг ўзи ёзилади
         returned = [new_value('Ишга қайтган сана', instance, 'returned_date')] if instance.returned_date else []

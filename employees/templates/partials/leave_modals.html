@@ -1,4 +1,4 @@
-{# Меҳнат ва ўқув таътили ойналари: чиқариш, қайтариш ёки бекор қилиш — таҳрирлаш саҳифаси (vacation_views.py). date_input_script.html керак. #}
+{# Меҳнат ва ўқув таътили, хизмат сафари ойналари: чиқариш, қайтариш ёки бекор қилиш — таҳрирлаш саҳифаси (vacation_views.py). date_input_script.html керак. #}
 {% for leave in leaves %}
 {% if not leave.record %}
 <div id="{{ leave.key }}GrantModal" style="margin-top: 0" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 px-4"
@@ -6,7 +6,7 @@
     <div class="w-full max-w-lg overflow-y-auto rounded-[28px] bg-white p-6 shadow-2xl" style="max-height: 94vh">
         <div class="flex items-start justify-between gap-4">
             <div>
-                <h3 class="font-display text-2xl font-bold text-slate-900">{{ leave.name }} таътилига чиқариш</h3>
+                <h3 class="font-display text-2xl font-bold text-slate-900">{{ leave.name }}га {{ leave.verb }}иш</h3>
                 <p class="mt-1 text-sm font-bold text-slate-700">{{ employee }}{% if employee.tabel_number %} · {{ employee.tabel_number }}{% endif %}</p>
             </div>
             <button type="button" onclick="closeLeaveModal('{{ leave.key }}Grant')" class="rounded-xl border border-slate-200 px-3 py-2 text-slate-500 hover:bg-slate-50" aria-label="Ёпиш">
@@ -25,17 +25,17 @@
                     <input type="text" id="{{ leave.key }}_order_date" name="order_date" required value="{% now 'd/m/Y' %}" class="table-filter" placeholder="кк/оо/йййй" inputmode="numeric" autocomplete="off">
                 </div>
                 <div>
-                    <label class="mb-2 block text-sm font-bold text-slate-700" for="{{ leave.key }}_start_date">Таътил бошланиш санаси</label>
+                    <label class="mb-2 block text-sm font-bold text-slate-700" for="{{ leave.key }}_start_date">{{ leave.short }} бошланиш санаси</label>
                     <input type="text" id="{{ leave.key }}_start_date" name="start_date" required value="{% now 'd/m/Y' %}" class="table-filter" placeholder="кк/оо/йййй" inputmode="numeric" autocomplete="off">
                 </div>
                 <div>
-                    <label class="mb-2 block text-sm font-bold text-slate-700" for="{{ leave.key }}_end_date">Таътил тугаш санаси</label>
+                    <label class="mb-2 block text-sm font-bold text-slate-700" for="{{ leave.key }}_end_date">{{ leave.short }} тугаш санаси</label>
                     <input type="text" id="{{ leave.key }}_end_date" name="end_date" required class="table-filter" placeholder="кк/оо/йййй" inputmode="numeric" autocomplete="off">
                 </div>
             </div>
-            <p id="{{ leave.key }}Days" class="text-sm font-bold text-slate-700"></p>
+            <p id="{{ leave.key }}Days" data-short="{{ leave.short }}" class="text-sm font-bold text-slate-700"></p>
             <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700">
-                Тугаш санаси — таътилнинг охирги куни: эртасига ходимнинг ҳолати ўзи «Фаол» бўлади.
+                Тугаш санаси — {{ leave.short|lower }}нинг охирги куни: эртасига ходимнинг ҳолати ўзи «Фаол» бўлади.
                 Саҳифадаги сақланмаган ўзгаришлар сақланмайди.
             </div>
             <div class="flex justify-end gap-3">
@@ -47,15 +47,15 @@
 </div>
 {% endif %}
 
-{% if leave.kind %}
+{% if leave.action == 'return' or leave.action == 'cancel' %}
 <div id="{{ leave.key }}ReturnModal" style="margin-top: 0" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 px-4"
     onclick="if (event.target === this) closeLeaveModal('{{ leave.key }}Return')">
     <div class="w-full max-w-lg overflow-y-auto rounded-[28px] bg-white p-6 shadow-2xl" style="max-height: 94vh">
         <div class="flex items-start justify-between gap-4">
             <div>
-                <h3 class="font-display text-2xl font-bold text-slate-900">{{ leave.name }} {% if leave.kind == 'planned' %}таътилини бекор қилиш{% else %}таътилидан қайтариш{% endif %}</h3>
+                <h3 class="font-display text-2xl font-bold text-slate-900">{{ leave.name }}{% if leave.action == 'cancel' %}ни бекор қилиш{% else %}дан қайтариш{% endif %}</h3>
                 <p class="mt-1 text-sm font-bold text-slate-700">{{ employee }}{% if employee.tabel_number %} · {{ employee.tabel_number }}{% endif %}</p>
-                {% if leave.record %}<p class="mt-1 text-sm text-slate-500">Таътил: {{ leave.record.start_date|date:'d/m/Y' }} — {{ leave.record.end_date|date:'d/m/Y' }}</p>{% endif %}
+                {% if leave.record %}<p class="mt-1 text-sm text-slate-500">{{ leave.short }}: {{ leave.record.start_date|date:'d/m/Y' }} — {{ leave.record.end_date|date:'d/m/Y' }}</p>{% endif %}
             </div>
             <button type="button" onclick="closeLeaveModal('{{ leave.key }}Return')" class="rounded-xl border border-slate-200 px-3 py-2 text-slate-500 hover:bg-slate-50" aria-label="Ёпиш">
                 <i class="fas fa-times"></i>
@@ -70,7 +70,7 @@
             </div>
             {% endif %}
             <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700">
-                {% if leave.kind == 'planned' %}Таътил ҳали бошланмаган: тасдиқлангандан кейин у бекор қилинади.{% else %}Тасдиқлангандан кейин таътил шу заҳоти тугайди ва ходим яна ишда ҳисобланади.{% endif %}
+                {% if leave.action == 'cancel' %}{{ leave.short }} ҳали бошланмаган: тасдиқлангандан кейин у бекор қилинади.{% else %}Тасдиқлангандан кейин таътил шу заҳоти тугайди ва ходим яна ишда ҳисобланади.{% endif %}
                 Саҳифадаги сақланмаган ўзгаришлар сақланмайди.
             </div>
             <div class="flex justify-end gap-3">
@@ -84,8 +84,8 @@
 {% endfor %}
 
 <script>
-    // ---- Меҳнат ва ўқув таътиллари (employees/vacation_views.py) ----
-    // Ойна номи: таътил калити + амал («VacationGrant», «StudyLeaveReturn»); ойна ва тугма id лари шундан тузилади.
+    // ---- Меҳнат ва ўқув таътиллари, хизмат сафари (employees/vacation_views.py) ----
+    // Ойна номи: тур калити + амал («VacationGrant», «StudyLeaveReturn»); ойна ва тугма id лари шундан тузилади.
     const LEAVE_KEYS = [{% for leave in leaves %}'{{ leave.key }}'{% if not forloop.last %}, {% endif %}{% endfor %}];
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -132,7 +132,8 @@
             return year > 999 ? Date.UTC(year, month - 1, day) : NaN;
         });
         const days = (end - start) / 86400000 + 1;
-        document.getElementById(`${key}Days`).textContent = days > 0 ? `Таътил муддати: ${days} кун` : '';
+        const note = document.getElementById(`${key}Days`);
+        note.textContent = days > 0 ? `${note.dataset.short} муддати: ${days} кун` : '';
     }
 
     async function submitLeave(event, name) {

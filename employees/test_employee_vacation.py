@@ -92,7 +92,7 @@ class GrantTests(VacationTestCase):
         page = self.html()
         menu = page[page.index('id="laborMenuList"'):]
         places = [menu.index(f'id="{name}"') for name in (
-            'openTransferModalButton', 'openVacationGrantButton', 'openStudyLeaveGrantButton', 'openDismissModalButton', 'openOrderHistoryButton',
+            'openTransferModalButton', 'openVacationGrantButton', 'openStudyLeaveGrantButton', 'openBusinessTripGrantButton', 'openDismissModalButton', 'openOrderHistoryButton',
         )]
         self.assertEqual(places, sorted(places))
         self.assertEqual(page.count('id="openOrderHistoryButton"'), 1)
@@ -355,6 +355,61 @@ class StudyLeaveTests(VacationTestCase):
         self.assertRefused(self.grant(leave_type='sick_leave'), 'leave_type')
 
 
+class BusinessTripTests(VacationTestCase):
+    """«Хизмат сафарига юбориш» — таътил билан бир хил тартибда, лекин муддатидан олдин чақириб олинмайди."""
+
+    def trip(self, **fields):
+        return self.grant(leave_type='business_trip', **fields)
+
+    def test_the_order_the_card_and_the_history(self):
+        response = self.trip()
+        self.assertEqual((response.status_code, response.json()['message']), (200, 'Ходим хизмат сафарига юборилди'))
+        self.assertEqual(self.status(), 'business_trip')
+        entry = AuditLog.objects.get()
+        self.assertEqual(entry.action, 'business_trip')
+        self.assertIn('Сафар бошланиши', str(entry.changes))
+        page = self.html()
+        self.assertIn('Хизмат сафарида</p>', page)
+        self.assertIn('30/12/2026 — 12/01/2027', page)
+        self.assertIn('Хизмат сафарига юборилган', page)
+
+    def test_there_is_no_recall(self):
+        self.trip()
+        page = self.html()
+        for name in ('openBusinessTripReturnButton', 'openBusinessTripGrantButton', 'BusinessTripReturnModal'):
+            self.assertNotIn(f'id="{name}"', page)
+        self.assertRefused(self.give_back(leave_type='business_trip'), 'муддатидан олдин қайтарилмайди')
+        self.assertEqual(self.status(), 'business_trip')
+
+    def test_it_ends_by_itself(self):
+        EmployeeReplacement.objects.create(employee=self.employee, substitute=self.substitute)
+        self.trip()
+        vacations.sync_vacations(date(2027, 1, 12))
+        self.assertEqual(self.status(), 'business_trip')
+        vacations.sync_vacations(date(2027, 1, 13))
+        self.assertEqual(self.status(), 'working')
+        self.assertFalse(EmployeeReplacement.objects.exists())
+        self.assertEqual(AuditLog.objects.latest('id').action, 'business_trip_end')
+
+    def test_a_planned_trip_can_be_cancelled(self):
+        self.assertIn('Хизмат сафари расмийлаштирилди: 10/01/2027', self.trip(start='10/01/2027').json()['message'])
+        self.assertIn('Хизмат сафарини бекор қилиш', self.html())
+        self.assertEqual(self.give_back(leave_type='business_trip').json()['message'], 'Хизмат сафари бекор қилинди')
+        self.assertIn('id="openBusinessTripGrantButton"', self.html())
+
+    def test_a_trip_picked_by_hand_can_get_its_order(self):
+        self.patch_card(work_status='business_trip')
+        page = self.html()
+        self.assertIn('id="openBusinessTripGrantButton"', page)
+        self.assertNotIn('id="openBusinessTripReturnButton"', page)
+        self.assertEqual(self.trip().status_code, 200)
+        self.assertEqual(self.status(), 'business_trip')
+
+    def test_the_days_do_not_overlap_with_a_leave(self):
+        self.trip()
+        self.assertRefused(self.grant(start='12/01/2027', end='20/01/2027'), 'хизмат сафарига тўғри келади: 30/12/2026 — 12/01/2027')
+
+
 class ListBadgeTests(VacationTestCase):
     def rows(self):
         with on(TODAY):
@@ -375,7 +430,7 @@ class ListBadgeTests(VacationTestCase):
         badges = page[page.index('const LEAVE_BADGES'):page.index('function leaveBadge')]
         for leave_type, texts in vacations.LEAVE_TYPES.items():
             self.assertIn(f'{leave_type}: {{', badges)
-            self.assertIn(f"label: '{texts['name']} таътилида'", badges)
+            self.assertIn(f"label: '{texts['name']}да'", badges)
             self.assertIn(texts['icon'], badges)
 
     def test_other_systems_do_not_get_it(self):

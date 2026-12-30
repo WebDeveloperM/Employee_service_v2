@@ -438,8 +438,8 @@ Content-Type: application/json
 | `over_staff` | св.шт. (штатдан ташқари) | `true` |
 | `inactive` | Фаол эмас (ishdan chiqqan) | `false` — xodimning ES hisobi ham o'chiriladi (agar bo'lsa) |
 
-`vacation` va `study_leave` ES'da buyruq va muddat bilan ham beriladi: muddat tugagach holat o'zi `working` bo'ladi. Shu
-muddat ichida holat bu API orqali boshqasiga o'zgartirilsa, ES'dagi ta'til ham yakunlanadi.
+`vacation`, `study_leave` va `business_trip` ES'da buyruq va muddat bilan ham beriladi: muddat tugagach holat o'zi `working` bo'ladi. Shu
+muddat ichida holat bu API orqali boshqasiga o'zgartirilsa, ES'dagi ta'til yoki safar ham yakunlanadi.
 
 O'rinbosar (`replacement_tabel_number`) — xodim vaqtincha ishda bo'lmaganda uning o'rniga ishlaydigan xodim:
 

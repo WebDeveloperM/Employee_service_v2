@@ -1,4 +1,4 @@
-"""Меҳнат ва ўқув таътиллари: буйруқ билан чиқариш, қайтариш ва муддати билан ўзи бошланиб-тугаши.
+"""Меҳнат ва ўқув таътиллари, хизмат сафари: буйруқ билан чиқариш, қайтариш ва муддати билан ўзи бошланиб-тугаши.
 
 Рўйхатлар, штат, статистика ва бошқа тизимлар API си Employee.work_status га қарайди, шунинг учун таътил бошланганда ва
 тугаганда айнан шу майдон ўзгаради. Серверда режалаштирувчи (cron) йўқ: VacationMiddleware ҳар куни биринчи сўровдан олдин
@@ -14,16 +14,27 @@ from django.db.models import Q
 from django.utils import timezone
 
 from . import audit
-from .models import Employee, EmployeeVacation, WORK_STATUS_OVER_STAFF, WORK_STATUS_STUDY_LEAVE, WORK_STATUS_VACATION
+from .models import (
+    Employee, EmployeeVacation,
+    WORK_STATUS_BUSINESS_TRIP, WORK_STATUS_OVER_STAFF, WORK_STATUS_STUDY_LEAVE, WORK_STATUS_VACATION,
+)
 from .replacements import clear_replacement
 
 logger = logging.getLogger(__name__)
 RETRY_SECONDS = 60   # хатодан кейин (масалан, база уланмади) қайта уриниш оралиғи
 
-# Таътил турлари. name — «… таътилига чиқариш», «… таътилида» каби матнларнинг бошланиши; key — саҳифадаги id лар учун.
+# Матнлар шу бўлаклардан йиғилади: name + «га» + verb + «иш» («Хизмат сафарига юбориш»), name + «да», short + « бошланиш санаси».
+# key — саҳифадаги id лар учун; recall — муддатидан олдин қайтариш тугмаси бор (хизмат сафаридан чақириб олинмайди).
 LEAVE_TYPES = {
-    WORK_STATUS_VACATION: {'key': 'Vacation', 'name': 'Меҳнат', 'icon': 'fa-umbrella-beach'},
-    WORK_STATUS_STUDY_LEAVE: {'key': 'StudyLeave', 'name': 'Ўқув', 'icon': 'fa-graduation-cap'},
+    WORK_STATUS_VACATION: {
+        'key': 'Vacation', 'name': 'Меҳнат таътили', 'short': 'Таътил', 'verb': 'чиқар', 'icon': 'fa-umbrella-beach', 'recall': True,
+    },
+    WORK_STATUS_STUDY_LEAVE: {
+        'key': 'StudyLeave', 'name': 'Ўқув таътили', 'short': 'Таътил', 'verb': 'чиқар', 'icon': 'fa-graduation-cap', 'recall': True,
+    },
+    WORK_STATUS_BUSINESS_TRIP: {
+        'key': 'BusinessTrip', 'name': 'Хизмат сафари', 'short': 'Сафар', 'verb': 'юбор', 'icon': 'fa-plane-departure', 'recall': False,
+    },
 }
 
 
@@ -33,10 +44,11 @@ def open_vacations(employee):
 
 
 def leave_states(employee):
-    """Карточка учун ҳар бир таътил тури: LEAVE_TYPES + {'type', 'kind', 'record'}.
+    """Карточка учун ҳар бир таътил тури: LEAVE_TYPES + {'type', 'kind', 'record', 'action'}.
 
     kind: None — бу таътилда эмас; current — таътилда; planned — буйруғи бор, лекин ҳали бошланмаган; unrecorded —
     «Ҳолати» қўлда (ёки docflow да) танланган, буйруғи ва санаси киритилмаган.
+    action — «Меҳнат муносабатлари» даги тугма: grant, return, cancel (бошланмагани) ёки None (хизмат сафари давом этмоқда).
     """
     records = {record.leave_type: record for record in open_vacations(employee)}
     states = []
@@ -46,7 +58,13 @@ def leave_states(employee):
             kind = 'current' if record.is_started else 'planned'
         else:
             kind = 'unrecorded' if employee.status_key == leave_type else None
-        states.append({**texts, 'type': leave_type, 'kind': kind, 'record': record})
+        if kind == 'planned':
+            action = 'cancel'
+        elif kind and texts['recall']:
+            action = 'return'
+        else:
+            action = None if record else 'grant'
+        states.append({**texts, 'type': leave_type, 'kind': kind, 'record': record, 'action': action})
     return states
 
 
@@ -63,7 +81,7 @@ def _set_status(employee, status):
 
 
 def start_vacation(employee, vacation):
-    """Таътил бошланди: «Ҳолати» — «Меҳнат таътилида» ёки «Ўқув таътилида»."""
+    """Таътил бошланди: «Ҳолати» — «Меҳнат таътилида», «Ўқув таътилида» ёки «Хизмат сафарида»."""
     vacation.is_started = True
     if employee.work_status == WORK_STATUS_OVER_STAFF:
         vacation.previous_status = WORK_STATUS_OVER_STAFF   # вақтинча ҳолат эмас: таътилдан кейин қайтарилади
