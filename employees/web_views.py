@@ -602,6 +602,7 @@ def employee_position_payload(employee):
     return {
         'staff_position_id': current_staff_position_id(employee),
         'position': ' '.join((employee.position or '').split()),
+        'position_latin': ' '.join((employee.position_latin or '').split()),
         'department_id': employee.department_id,
         'section_id': employee.section_id,
         'staff_rate': plain_number(employee_rate(employee)),   # неча штатда ишлайди: бўш жой шунга етиши керак

@@ -1,6 +1,9 @@
 {% extends 'base.html' %}
 {% load assets %}
 
+{# IMask — «Меҳнат шартномасини бекор қилиш» ойнасидаги саналар учун. #}
+{% block extra_head %}<script src="{% asset 'vendor/imask/imask.min.js' %}" defer></script>{% endblock %}
+
 {% block title %}Ходимлар - Ходимлар хизмати{% endblock %}
 
 {% block content %}
@@ -200,6 +203,8 @@
         <img id="imageModalImg" src="" alt="" class="max-h-[80vh] max-w-[90vw] rounded-2xl shadow-2xl">
     </div>
 </div>
+
+{% include 'partials/dismiss_modal.html' %}
 
 <div id="importModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/55 p-4 backdrop-blur-sm"
     onclick="if(event.target===this)closeImportModal()">
@@ -2012,7 +2017,7 @@
                     <div class="flex items-center justify-center gap-2">
                         <a class="${ACTION_BUTTON} border-[var(--primary)] text-[var(--primary)] hover:bg-[var(--primary-soft)]" href="/employees/${encodeURIComponent(employee.slug)}/" title="Кўриш"><i class="fas fa-eye"></i></a>
                         <a class="${ACTION_BUTTON} border-[var(--primary)] text-[var(--primary)] hover:bg-[var(--primary-soft)]" href="/employees/${encodeURIComponent(employee.slug)}/edit/" title="Таҳрирлаш"><i class="fas fa-pen"></i></a>
-                        <a class="${ACTION_BUTTON} border-red-300 text-red-500 hover:bg-red-50" href="/employees/${encodeURIComponent(employee.slug)}/delete/" title="Ўчириш"><i class="fas fa-trash"></i></a>
+                        <button type="button" class="${ACTION_BUTTON} border-red-300 text-red-500 hover:bg-red-50" onclick="openDismissModal(this.dataset)" data-id="${employee.id}" data-name="${escapeHtml(fullName)}" data-tabel="${escapeHtml(employee.tabel_number)}" title="Меҳнат шартномасини бекор қилиш"><i class="fas fa-trash"></i></button>
                     </div>
                 </td>
             </tr>
@@ -2020,6 +2025,15 @@
         }).join('');
 
         renderPagination();
+    }
+
+    // Шартнома бекор қилинди (partials/dismiss_modal.html): ходим архивда, рўйхат ўша саҳифада янгиланади.
+    function onEmployeeDismissed() {
+        setLoading(document.getElementById('dismissSubmitButton'), false);
+        closeDismissModal();
+        // Охирги саҳифадаги ягона ходим кетган бўлса, бу саҳифа энди йўқ: олдингисига ўтилади.
+        loadEmployees(employeesCache.length > 1 ? currentPage : Math.max(1, currentPage - 1));
+        loadStaffTotals();   // штатдаги ўрни бўшади
     }
 
     // 1 … 4 5 [6] 7 8 … 149 — как в HRM: первая, последняя и окно вокруг текущей страницы.

@@ -18,7 +18,7 @@ from .permissions import is_admin, is_service_api_request
 from .replacements import ReplacementError, clear_replacement, resolve_substitute, set_replacement
 from .sections_tree import MAX_SECTION_DEPTH, SectionIndex
 from .staff import (
-    collect_staff_stats, current_staff_position_id, employee_rate, is_no_staff_section_name, normalize_position, plain_number,
+    apprentice_position, collect_staff_stats, current_staff_position_id, employee_rate, is_no_staff_section_name, normalize_position, plain_number,
     position_latin_names, staff_position_latin, staff_vacancy_problem, vacant_places,
 )
 from .thumbnails import thumbnail_url
@@ -693,6 +693,10 @@ class EmployeeSerializer(serializers.ModelSerializer):
     # Ўзгартиришда (карточкадаги «Лавозим» рўйхати, 2026-12-29) — лавозим номи шу қатордан олинади; қатор бошқа
     # бўлинманики ёки унда бўш иш ўрни бўлмаса — 400. Юборилмаса ёки бўш бўлса — штатдаги ўрнига тегилмайди.
     staff_position_id = serializers.IntegerField(write_only=True, required=False, allow_null=True)
+    # Шогирд (фақат ўзгартиришда, staff_position_id билан бирга): лавозим = штат лавозими + шу матн («Иш юритувчи шогирди»).
+    # Бўш иш ўрни талаб қилинмайди ва ходим штат ўрнини банд қилмайди (staff.apprentice_position).
+    position_suffix = serializers.CharField(write_only=True, required=False, allow_blank=True, max_length=100)
+    position_suffix_latin = serializers.CharField(write_only=True, required=False, allow_blank=True, max_length=100)
     full_name = serializers.SerializerMethodField()
     # Лотин тилида кўринадиган тўлиқ исм: ҳар бир қисмнинг *_latin и, киритилмаган бўлса кириллчаси (API_LATIN.md).
     full_name_latin = serializers.SerializerMethodField()
@@ -762,6 +766,8 @@ class EmployeeSerializer(serializers.ModelSerializer):
             'section_name',
             'boss_full_name',
             'staff_position_id',
+            'position_suffix',
+            'position_suffix_latin',
             'position',
             'position_category',
             'position_category_id',
@@ -925,6 +931,8 @@ class EmployeeSerializer(serializers.ModelSerializer):
         section_name = validated_data.pop('section_name', '').strip()
         boss_full_name = validated_data.pop('boss_full_name', '').strip()
         staff_position_id = validated_data.pop('staff_position_id', None)
+        validated_data.pop('position_suffix', None)
+        validated_data.pop('position_suffix_latin', None)
         password = validated_data.pop('password', '').strip()
         validated_data.pop('password_confirm', None)
         department, section = self._resolve_department_section(
@@ -970,6 +978,8 @@ class EmployeeSerializer(serializers.ModelSerializer):
         section_name = validated_data.pop('section_name', '').strip()
         boss_full_name = validated_data.pop('boss_full_name', '').strip()
         staff_position_id = validated_data.pop('staff_position_id', None)
+        suffix = ' '.join(validated_data.pop('position_suffix', '').split())
+        suffix_latin = validated_data.pop('position_suffix_latin', None)   # None — юборилмаган (кирилл тилидаги саҳифа)
         password = validated_data.pop('password', '').strip()
         login_value = validated_data.get('login', instance.login).strip()
         is_active = validated_data.get('is_active', instance.is_active)
@@ -984,7 +994,9 @@ class EmployeeSerializer(serializers.ModelSerializer):
         validated_data['department'] = department
         validated_data['section'] = section
         if staff_position_id:
-            self._choose_staff_position(instance, staff_position_id, validated_data)
+            self._choose_staff_position(instance, staff_position_id, validated_data, suffix, suffix_latin)
+        elif suffix:
+            raise serializers.ValidationError({'position_suffix': 'Аввал штатдаги лавозимни танланг.'})
         linked_user = instance.user
         base_image = validated_data.get('base_image', serializers.empty)
 
@@ -1024,10 +1036,11 @@ class EmployeeSerializer(serializers.ModelSerializer):
         return employee
 
     @staticmethod
-    def _choose_staff_position(instance, staff_position_id, validated_data):
+    def _choose_staff_position(instance, staff_position_id, validated_data, suffix='', suffix_latin=None):
         """Карточкада танланган штат лавозими: лавозим номи, лотинчаси ва қаторга бириктириш validated_data га ёзилади.
 
         Бўш иш ўрни бўлмаса — 400. Ходимнинг ўзи турган қатор текширилмайди: бу жойни у аллақачон банд қилган.
+        suffix («шогирди») берилса — шогирд: штат ўрни керак эмас ва у қаторга бириктирилмайди.
         """
         # Қатор қулфланади: бир вақтда сақланган икки ходим битта бўш жойга тушмасин. of=('self',) — section бўш бўлиши мумкин.
         position = (
@@ -1042,6 +1055,16 @@ class EmployeeSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'staff_position_id': 'Лавозим танланган цех ёки бўлим штатига тегишли эмас.'})
         if position.section_id and is_no_staff_section_name(position.section.name):
             raise serializers.ValidationError({'staff_position_id': 'Лавозимни штатдан танлаб бўлмайди: бу бўлим учун штат ажратилмайди.'})
+        if suffix:
+            try:
+                name, latin = apprentice_position(position, suffix, ' '.join((suffix_latin or '').split()))
+            except ValueError as error:
+                raise serializers.ValidationError({'position_suffix': str(error)}) from None
+            if suffix_latin is None:   # лотинча майдон йўқ эди: номи ўша бўлса ўзиники, акс ҳолда шу номли ходимлардагиси
+                same_name = normalize_position(instance.position) == normalize_position(name)
+                latin = (instance.position_latin if same_name else '') or position_latin_names().get(normalize_position(name), '')
+            validated_data.update(position=name, position_latin=latin, staff_position=None)
+            return
         if position.pk != current_staff_position_id(instance):
             problem = staff_vacancy_problem(position, employee_rate(instance))
             if problem:

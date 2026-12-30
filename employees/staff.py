@@ -363,6 +363,23 @@ def staff_vacancy_problem(position, rate):
     return ''
 
 
+# «Иш юритувчи шогирди»: шогирд исталган бўлимда, штатдаги лавозим номи + қўшимча билан ёзилади (2026-12-30). Бундай ном
+# штатдаги номга тенг эмас — шогирд штат ўрнини банд қилмайди. Бошқа қўшимча қабул қилинмайди: акс ҳолда оддий ходим
+# ҳам штатдан ташқарида қолиб, бўш иш ўринлари нотўғри чиқарди. JS даги APPRENTICE_WORD билан бир хил.
+APPRENTICE_WORD = re.compile(r'шогир[дт]', re.IGNORECASE)
+
+
+def apprentice_position(position, suffix, suffix_latin=''):
+    """Шогирднинг лавозими: (номи, лотинчаси) — штат лавозими + қўшимча. Хато — ValueError, матни фойдаланувчи учун."""
+    if not APPRENTICE_WORD.search(suffix):
+        raise ValueError('Лавозимга қўшимча матн фақат шогирдлар учун: «шогирди» деб ёзинг.')
+    name = f"{' '.join(position.name.split())} {suffix}"
+    if any(normalize_position(item.name) == normalize_position(name) for item in unit_positions(position)):
+        raise ValueError(f'«{name}» штат жадвалида алоҳида лавозим: уни рўйхатдан танланг.')
+    base_latin = staff_position_latin(position) if suffix_latin else ''
+    return name, f'{base_latin} {suffix_latin}' if base_latin else ''
+
+
 def section_employees(section):
     """Все активные сотрудники отдела — список отдела без штата («Шогиртлар»), где должности не нужны."""
     return list(

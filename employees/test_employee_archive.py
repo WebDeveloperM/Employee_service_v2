@@ -226,6 +226,15 @@ class ArchivePageTests(ArchiveTestCase):
         self.assertEqual(self.web.get('/archive/').status_code, 200)
         self.assertEqual(self.web.get(f'/archive/{self.make_employee("X").slug}/').status_code, 404)
 
+    def test_the_list_trash_button_opens_the_same_modal(self):
+        page = self.web.get('/employees/').content.decode()
+
+        self.assertIn('id="dismissModal"', page)
+        self.assertIn('onclick="openDismissModal(this.dataset)"', page)
+        self.assertIn('imask.min.js', page)
+        self.assertNotIn('/delete/', page)   # рўйхатдан ходимни бутунлай ўчириб бўлмайди
+        self.assertNotIn('Саҳифадаги сақланмаган ўзгаришлар', page)   # бу огоҳлантириш фақат таҳрирлаш саҳифаси учун
+
     def test_the_button_is_only_on_the_edit_page(self):
         edit = self.web.get(f'/employees/{self.employee.slug}/edit/').content.decode()
         view = self.web.get(f'/employees/{self.employee.slug}/').content.decode()

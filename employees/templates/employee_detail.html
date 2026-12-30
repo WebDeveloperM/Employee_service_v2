@@ -24,7 +24,8 @@
                     {% if archive_record %}Архивга{% else %}Рўйхатга{% endif %}
                 </a>
                 {% if page_mode == 'edit' %}
-                <button type="button" id="openDismissModalButton" onclick="openDismissModal()"
+                <button type="button" id="openDismissModalButton" onclick="openDismissModal(this.dataset)"
+                    data-id="{{ employee.id }}" data-name="{{ employee }}" data-tabel="{{ employee.tabel_number|default:'' }}"
                     class="inline-flex items-center gap-2 rounded-2xl border border-red-200 bg-red-50 px-5 py-3 text-sm font-bold text-red-600">
                     <i class="fas fa-user-slash"></i>
                     Меҳнат шартномасини бекор қилиш
@@ -240,9 +241,24 @@
                         </div>
                         {% if page_mode == 'edit' and not can_edit_sizes_only %}
                         {# Лавозим шу цех/бўлимнинг штат жадвалидан танланади. Пастдаги матнли майдон — фақат штат ажратилмайдиган бўлимларда. #}
-                        <select id="staff_position_id" class="table-filter" onchange="onStaffPositionChange()">
-                            <option value="">Юкланмоқда...</option>
-                        </select>
+                        <div class="flex items-start gap-2">
+                            <div class="min-w-0 flex-1">
+                                <select id="staff_position_id" class="table-filter" onchange="onStaffPositionChange()">
+                                    <option value="">Юкланмоқда...</option>
+                                </select>
+                            </div>
+                            {# Шогирд: танланган лавозимдан кейинги матн («Иш юритувчи» + «шогирди»). Лавозим танлангандагина кўринади. #}
+                            <div id="positionSuffixFields" class="hidden min-w-0 flex-1 space-y-2">
+                                <input type="text" id="position_suffix" maxlength="100" class="table-filter" placeholder="шогирди" aria-label="Шогирд учун қўшимча матн"
+                                    title="Шогирд бўлса, «шогирди» деб ёзинг. Оддий ходим учун бўш қолдиринг." autocomplete="off" oninput="onPositionSuffixInput()" onchange="onStaffPositionChange()">
+                                {% if latin_edit %}
+                                <input type="text" id="position_suffix_latin" maxlength="100" class="table-filter" placeholder="Лотинчаси" aria-label="Шогирд учун қўшимча матн (лотинча)" autocomplete="off">
+                                {% endif %}
+                            </div>
+                        </div>
+                        <p id="apprenticePositionHint" class="mt-2 hidden text-xs font-semibold text-slate-500">
+                            Лавозими: <span id="apprenticePositionName" class="font-bold text-slate-900" data-no-translit></span>. Штат ўрнини банд қилмайди.
+                        </p>
                         <div id="staffPositionWarning" role="alert" class="mt-3 hidden rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700">
                             <p id="staffPositionWarningText"></p>
                             <a id="staffPositionWarningLink" href="/staff/" target="_blank" onclick="staffPositionState.staffOpened = true" class="mt-1 inline-block text-xs font-bold text-[var(--info)] hover:underline">Штат саҳифасини очиш</a>
@@ -547,43 +563,7 @@
     {% endif %}
 
     {% if page_mode == 'edit' and not can_edit_sizes_only %}
-    <div id="dismissModal" style="margin-top: 0" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 px-4"
-        onclick="if (event.target === this) closeDismissModal()">
-        <div class="w-full max-w-lg rounded-[28px] bg-white p-6 shadow-2xl">
-            <div class="flex items-start justify-between gap-4">
-                <div>
-                    <h3 class="font-display text-2xl font-bold text-slate-900">Меҳнат шартномасини бекор қилиш</h3>
-                    <p class="mt-1 text-sm font-bold text-slate-700">{{ employee }} · {{ employee.tabel_number }}</p>
-                </div>
-                <button type="button" onclick="closeDismissModal()" class="rounded-xl border border-slate-200 px-3 py-2 text-slate-500 hover:bg-slate-50" aria-label="Ёпиш">
-                    <i class="fas fa-times"></i>
-                </button>
-            </div>
-
-            <form class="mt-5 space-y-4" onsubmit="submitDismissal(event)">
-                <div>
-                    <label class="mb-2 block text-sm font-bold text-slate-700" for="dismissalDate">Ишдан бўшатилган сана</label>
-                    <input type="text" id="dismissalDate" required class="table-filter" placeholder="кк/оо/йййй" inputmode="numeric" autocomplete="off">
-                </div>
-                <div>
-                    <label class="mb-2 block text-sm font-bold text-slate-700" for="dismissalOrderNumber">Буйруқ рақами</label>
-                    <input type="text" id="dismissalOrderNumber" required maxlength="50" class="table-filter" placeholder="№" autocomplete="off">
-                </div>
-                <div>
-                    <label class="mb-2 block text-sm font-bold text-slate-700" for="dismissalOrderDate">Буйруқ санаси</label>
-                    <input type="text" id="dismissalOrderDate" required class="table-filter" placeholder="кк/оо/йййй" inputmode="numeric" autocomplete="off">
-                </div>
-                <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700">
-                    Тасдиқлангандан кейин ходим рўйхатдан чиқади, штатдаги ўрни бўшайди ва у тизимга кира олмайди.
-                    Барча маълумотлари «Архив»да сақланади. Саҳифадаги сақланмаган ўзгаришлар архивга тушмайди.
-                </div>
-                <div class="flex justify-end gap-3">
-                    <button type="button" onclick="closeDismissModal()" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 hover:bg-slate-50">Ёпиш</button>
-                    <button type="submit" id="dismissSubmitButton" class="rounded-xl bg-red-500 px-4 py-2 text-sm font-bold text-white">Тасдиқлаш</button>
-                </div>
-            </form>
-        </div>
-    </div>
+    {% include 'partials/dismiss_modal.html' %}
 
     <div id="replacementModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 px-4"
         onclick="if (event.target === this) closeReplacementModal()">
@@ -703,9 +683,6 @@
         IMask(document.getElementById('date_of_employment'), { mask: '00/00/0000' });
 
         if (pageMode === 'edit') {
-            ['dismissalDate', 'dismissalOrderDate'].forEach(id => {
-                dismissalMasks[id] = IMask(document.getElementById(id), { mask: '00/00/0000' });
-            });
             const baseImageField = document.getElementById('base_image');
             if (baseImageField) {
                 baseImageField.addEventListener('change', handleEmployeePhotoSelection);
@@ -780,14 +757,17 @@
     }
 
     // ---- Лавозим: танланган цех/бўлимнинг штат жадвалидан ----
-    // Рўйхат ҳар сафар цех ёки бўлим ўзгарганда янгидан олинади. Бўш иш ўрни йўқ лавозим танланмайди: огоҳлантириш чиқади.
+    // Рўйхат ҳар сафар цех ёки бўлим ўзгарганда янгидан олинади. Бўш иш ўрни йўқ лавозим билан сақланмайди: огоҳлантириш чиқади.
+    // Шогирд бундан мустасно: лавозимдан кейинги майдонга «шогирди» ёзилади, у штат ўрнини банд қилмайди (staff.apprentice_position).
     // Ходимнинг ҳозирги лавозими текширилмайди (жойни унинг ўзи банд қилган) ва ўзгартирилмаса, серверга юборилмайди.
     const KEEP_POSITION = 'keep';   // ҳозирги лавозим штат жадвалида йўқ: ўзгартирилмаса, қандай бўлса шундай қолади
     const staffPositionState = {
         employee: JSON.parse(document.getElementById('employeePosition')?.textContent || 'null'),
         rows: [],
-        picked: '',        // охирги қабул қилинган танлов: жойи йўқ лавозим танланса, шунга қайтарилади
+        picked: '',        // рўйхатдаги жорий танлов
         original: '',      // саҳифа очилгандаги танлов (бўлинма ўзгармаган бўлса)
+        originalSuffix: '',        // … ва шогирднинг лавозимига қўшилган матн
+        originalSuffixLatin: '',
         unit: null,
         loading: false,
         failed: false,
@@ -829,6 +809,83 @@
         return '';
     }
 
+    const APPRENTICE_WORD = /шогир[дт]/i;
+
+    function squeezeSpaces(value) {
+        return String(value || '').trim().replace(/\s+/g, ' ');
+    }
+
+    // «Иш юритувчи шогирди» → {row: «Иш юритувчи» қатори, suffix: 'шогирди', suffixLatin}; шогирд лавозими бўлмаса — null.
+    function parseApprenticePosition(rows) {
+        const { employee } = staffPositionState;
+        const position = squeezeSpaces(employee.position);
+        const row = rows
+            .filter(item => positionNameKey(position).startsWith(`${positionNameKey(item.name)} `))
+            .filter(item => APPRENTICE_WORD.test(position.slice(squeezeSpaces(item.name).length)))
+            .sort((a, b) => squeezeSpaces(b.name).length - squeezeSpaces(a.name).length)[0];
+        if (!row) {
+            return null;
+        }
+        const latin = squeezeSpaces(employee.position_latin);
+        const rowLatin = squeezeSpaces(row.name_latin);
+        return {
+            row,
+            suffix: position.slice(squeezeSpaces(row.name).length).trim(),
+            suffixLatin: rowLatin && positionNameKey(latin).startsWith(`${positionNameKey(rowLatin)} `) ? latin.slice(rowLatin.length).trim() : '',
+        };
+    }
+
+    function positionSuffix() {
+        return squeezeSpaces(document.getElementById('position_suffix').value);
+    }
+
+    function positionSuffixLatin() {
+        return squeezeSpaces(document.getElementById('position_suffix_latin')?.value);
+    }
+
+    function setPositionSuffix(suffix, suffixLatin) {
+        document.getElementById('position_suffix').value = suffix;
+        if (latinEdit) {
+            document.getElementById('position_suffix_latin').value = suffixLatin;
+        }
+    }
+
+    function pickedStaffRow() {
+        return staffPositionState.rows.find(row => String(row.id) === staffPositionState.picked);
+    }
+
+    // Танлов ва қўшимча матнни шу ҳолда сақлаб бўладими? Хато матни ёки ''. Сервер қайта текширади.
+    function positionChoiceProblem() {
+        const { rows, ownId } = staffPositionState;
+        const row = pickedStaffRow();
+        if (!row) {
+            return '';
+        }
+        const suffix = positionSuffix();
+        if (!suffix) {
+            const problem = String(row.id) === ownId ? '' : staffPositionProblem(row);   // ўз жойини ходимнинг ўзи банд қилган
+            return problem && `${problem} Шогирд бўлса, лавозимдан кейинги майдонга «шогирди» деб ёзинг.`;
+        }
+        if (!APPRENTICE_WORD.test(suffix)) {
+            return 'Лавозимга қўшимча матн фақат шогирдлар учун: «шогирди» деб ёзинг.';
+        }
+        const name = `${squeezeSpaces(row.name)} ${suffix}`;
+        return rows.some(item => positionNameKey(item.name) === positionNameKey(name))
+            ? `«${name}» штат жадвалида алоҳида лавозим: уни рўйхатдан танланг.`
+            : '';
+    }
+
+    function syncPositionSuffix() {
+        const row = pickedStaffRow();
+        const isApprentice = Boolean(row) && positionSuffix() !== '' && !positionChoiceProblem();
+        document.getElementById('positionSuffixFields').classList.toggle('hidden', !row);
+        if (latinEdit) {   // лавозимнинг лотинчаси киритилмаган бўлса, қўшимчанинг ўзи етмайди
+            document.getElementById('position_suffix_latin').classList.toggle('hidden', !row?.name_latin);
+        }
+        document.getElementById('apprenticePositionName').textContent = isApprentice ? `${squeezeSpaces(row.name)} ${positionSuffix()}` : '';
+        document.getElementById('apprenticePositionHint').classList.toggle('hidden', !isApprentice);
+    }
+
     function showStaffPositionWarning(text) {
         const unit = staffPositionState.unit;
         document.getElementById('staffPositionWarningText').textContent = text;
@@ -846,6 +903,7 @@
         document.getElementById('staff_position_id').classList.toggle('hidden', noStaff);
         document.getElementById('openStaffPageButton').classList.toggle('hidden', noStaff);
         document.getElementById(latinEdit ? 'position_latin' : 'position').classList.toggle('hidden', !noStaff);
+        syncPositionSuffix();
     }
 
     async function fetchStaffPositions(unit) {
@@ -867,20 +925,25 @@
         }
         const select = document.getElementById('staff_position_id');
         const request = ++state.request;
-        const previousUnit = state.unit;
-        const previousPick = state.picked;
         const unit = staffPositionUnit();
+        const sameUnit = state.unit?.key === unit.key;
+        // Шу бўлинманинг рўйхати янгиланмоқда (ойнага қайтилди): жавоб келгунча эскиси туради, ёзилаётган матн узилмайди.
+        const refreshing = sameUnit && state.rows.length > 0;
 
-        Object.assign(state, { unit, rows: [], loading: false, failed: false });
-        showStaffPositionWarning('');
+        Object.assign(state, { unit, rows: refreshing ? state.rows : [], loading: false, failed: false });
+        if (!refreshing) {
+            showStaffPositionWarning('');
+        }
         toggleStaffPositionField(unit.noStaff);
         if (unit.noStaff) {
             return;
         }
         if (unit.departmentId) {
             state.loading = true;
-            select.disabled = true;
-            select.innerHTML = '<option value="">Юкланмоқда...</option>';
+            if (!refreshing) {
+                select.disabled = true;
+                select.innerHTML = '<option value="">Юкланмоқда...</option>';
+            }
             try {
                 const result = await fetchStaffPositions(unit);
                 if (request !== state.request) {
@@ -898,12 +961,12 @@
                 if (request !== state.request) {
                     return;
                 }
-                state.failed = true;
+                state.failed = !refreshing;   // янгиланмаса, олдинги рўйхат қолади (хато матнини apiRequest кўрсатди)
             }
             state.loading = false;
             select.disabled = false;
         }
-        renderStaffPositions(previousUnit?.key === unit.key ? previousPick : null);
+        renderStaffPositions(sameUnit ? state.picked : null);
     }
 
     function renderStaffPositions(keepPick) {
@@ -912,8 +975,9 @@
         const select = document.getElementById('staff_position_id');
         const ownId = unit.isOwn && employee.staff_position_id ? String(employee.staff_position_id) : '';
         const ownRow = rows.find(row => String(row.id) === ownId);
+        const apprentice = ownRow ? null : parseApprenticePosition(rows);
         const options = [new Option('Лавозим танланмаган', '')];
-        if (unit.isOwn && employee.position && !ownRow) {
+        if (unit.isOwn && employee.position && !ownRow && !apprentice) {
             options.push(new Option(state.failed ? employee.position : `${employee.position} — штат жадвалида йўқ`, KEEP_POSITION));
         }
         rows.forEach(row => {
@@ -922,20 +986,32 @@
         });
         select.replaceChildren(...options);
 
-        state.original = '';
+        Object.assign(state, { ownId, original: '', originalSuffix: '', originalSuffixLatin: '' });
         if (unit.isOwn && employee.position) {
-            state.original = ownRow ? ownId : KEEP_POSITION;
+            state.original = ownRow ? ownId : (apprentice ? String(apprentice.row.id) : KEEP_POSITION);
+            state.originalSuffix = apprentice?.suffix || '';
+            state.originalSuffixLatin = apprentice?.suffixLatin || '';
         }
         let pick = state.original;
         if (keepPick !== null && options.some(option => option.value === keepPick)) {
-            pick = keepPick;   // шу бўлинманинг рўйхати янгиланди: танлов сақланади
+            pick = keepPick;   // шу бўлинманинг рўйхати янгиланди: танлов ва қўшимча матн сақланади
+        } else if (unit.isOwn) {
+            setPositionSuffix(state.originalSuffix, state.originalSuffixLatin);
         } else if (!unit.isOwn && employee.position) {
             // Бошқа бўлинмага ўтказилганда худди шу номли, бўш ўринли лавозим бўлса — ўзи танланади.
             const sameName = rows.find(row => positionNameKey(row.name) === positionNameKey(employee.position) && !staffPositionProblem(row));
             pick = sameName ? String(sameName.id) : '';
+            if (!sameName && apprentice) {   // шогирд: ўша лавозимнинг шогирди бўлиб ўтади
+                pick = String(apprentice.row.id);
+                setPositionSuffix(apprentice.suffix, apprentice.suffixLatin);
+            } else if (sameName && APPRENTICE_WORD.test(sameName.name)) {
+                setPositionSuffix('', '');   // «шогирди» штатдаги номнинг ўзида бор: иккинчи марта қўшилмасин
+            }
         }
         select.value = pick;
         state.picked = pick;
+        syncPositionSuffix();
+        showStaffPositionWarning('');
 
         if (state.failed) {
             showStaffPositionWarning('Лавозимлар рўйхати юкланмади. Саҳифани янгилаб, қайта уриниб кўринг.');
@@ -943,21 +1019,29 @@
             showStaffPositionWarning(unit.sectionId
                 ? 'Бу бўлим учун штат очилмаган. Олдин штат очинг.'
                 : 'Цехнинг ўзи учун штат очилмаган. Бўлимни танланг ёки олдин штат очинг.');
+        } else if (positionChoiceChanged()) {
+            showStaffPositionWarning(positionChoiceProblem());
         }
     }
 
-    function onStaffPositionChange() {
+    function positionChoiceChanged() {
         const state = staffPositionState;
-        const select = document.getElementById('staff_position_id');
-        const row = state.rows.find(item => String(item.id) === select.value);
-        const problem = row && select.value !== state.original ? staffPositionProblem(row) : '';
-        if (problem) {
-            select.value = state.picked;
-            showToast(problem, 'error');
-        } else {
-            state.picked = select.value;
+        return state.picked !== state.original || (Boolean(pickedStaffRow())
+            && (positionSuffix() !== state.originalSuffix || positionSuffixLatin() !== state.originalSuffixLatin));
+    }
+
+    function onStaffPositionChange() {
+        staffPositionState.picked = document.getElementById('staff_position_id').value;
+        syncPositionSuffix();
+        showStaffPositionWarning(positionChoiceChanged() ? positionChoiceProblem() : '');
+    }
+
+    // Ёзиш давомида: тўғри бўлиши билан огоҳлантириш йўқолади; чала сўз учун янги хато чиқарилмайди (у майдондан чиқилганда).
+    function onPositionSuffixInput() {
+        syncPositionSuffix();
+        if (!positionChoiceProblem()) {
+            showStaffPositionWarning('');
         }
-        showStaffPositionWarning(problem);
     }
 
     // Штат саҳифасидан қайтилганда (ёки огоҳлантириш турганда) рўйхат ўзи янгиланади, киритилган маълумот йўқолмайди.
@@ -971,7 +1055,7 @@
     // Сақлашдан олдин: хато матни ёки ''. Лавозим ўзгарган бўлса, formData га қўшилади.
     function appendPositionForSave(formData) {
         const state = staffPositionState;
-        const { employee, unit, picked, original } = state;
+        const { employee, unit, picked } = state;
         if (unit.noStaff) {
             const field = document.getElementById(latinEdit ? 'position_latin' : 'position');
             formData.append(field.id, field.value);
@@ -985,11 +1069,20 @@
                 ? 'Цех ёки бўлим ўзгарди: янги лавозимни танланг.'
                 : 'Танланган цех ёки бўлимда штат йўқ. Олдин штат очинг.';
         }
-        if (picked === original) {
+        if (!positionChoiceChanged()) {
             return '';
+        }
+        const problem = positionChoiceProblem();
+        if (problem) {
+            showStaffPositionWarning(problem);
+            return problem;
         }
         if (picked) {
             formData.append('staff_position_id', picked);
+            formData.append('position_suffix', positionSuffix());
+            if (latinEdit) {
+                formData.append('position_suffix_latin', positionSuffixLatin());
+            }
         } else {
             formData.append('position', '');   // «Лавозим танланмаган»: ходим лавозимдан олинади
             formData.append('position_latin', '');
@@ -1207,47 +1300,11 @@
         }
     }
 
-    // ---- Меҳнат шартномасини бекор қилиш: ходим архивга ўтади (employees/archive.py) ----
-    const dismissalMasks = {};
-
-    function openDismissModal() {
-        const now = new Date();
-        const today = [now.getDate(), now.getMonth() + 1].map(part => String(part).padStart(2, '0')).concat(now.getFullYear()).join('/');
-        Object.values(dismissalMasks).forEach(mask => {
-            mask.value = mask.value || today;   // ёпиб қайта очилса, киритилган сана қолади
-        });
-        const modal = document.getElementById('dismissModal');
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
-        document.getElementById('dismissalOrderNumber').focus();
-    }
-
-    function closeDismissModal() {
-        const modal = document.getElementById('dismissModal');
-        modal?.classList.add('hidden');
-        modal?.classList.remove('flex');
-    }
-
-    async function submitDismissal(event) {
-        event.preventDefault();
-        const button = document.getElementById('dismissSubmitButton');
-        setLoading(button, true, 'Бажарилмоқда...');
-        try {
-            const payload = await apiRequest(`/template/employees/${employeeId}/dismiss/`, {
-                method: 'POST',
-                body: JSON.stringify({
-                    dismissal_date: document.getElementById('dismissalDate').value,
-                    order_number: document.getElementById('dismissalOrderNumber').value.trim(),
-                    order_date: document.getElementById('dismissalOrderDate').value,
-                }),
-            });
-            showToast(payload.message);
-            window.setTimeout(() => {
-                window.location.href = `/archive/${payload.data.slug}/`;
-            }, 600);
-        } catch (error) {
-            setLoading(button, false);   // хато матнини apiRequest кўрсатди
-        }
+    // Шартнома бекор қилинди (partials/dismiss_modal.html): ходимнинг архивдаги карточкаси очилади.
+    function onEmployeeDismissed(record) {
+        window.setTimeout(() => {
+            window.location.href = `/archive/${record.slug}/`;
+        }, 600);
     }
 
     // ---- Ўринбосар ----
@@ -1431,7 +1488,6 @@
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape') {
             closeReplacementModal();
-            closeDismissModal();
         }
     });
 

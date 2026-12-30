@@ -10,7 +10,7 @@ from django.test import Client
 
 from .latin import LANG_COOKIE
 from .models import Employee, Section
-from .staff import current_staff_position_id, employees_of_position
+from .staff import StaffTreeOrder, collect_staff_stats, current_staff_position_id, employees_of_position
 from .test_staff import StaffTestCase
 
 
@@ -147,6 +147,91 @@ class CurrentStaffPositionTests(StaffPositionChoiceTestCase):
         self.assertEqual(current_staff_position_id(self.employee), self.turner.pk)
 
 
+class ApprenticePositionTests(StaffPositionChoiceTestCase):
+    """Шогирд (2026-12-30): штат лавозими танланади, ёнига «шогирди» ёзилади — «Слесарь шогирди». Бўш иш ўрни керак эмас."""
+
+    def setUp(self):
+        super().setUp()
+        self.holder = self.make_employee('Слесарь', self.department, self.section)   # «Слесарь»нинг ягона жойи банд
+        shop = Section.objects.create(department=self.other_department, name='Шогиртлар')
+        self.apprentice = self.make_employee('Услубчи шогирд', self.other_department, shop)
+
+    def move(self, employee=None, **data):
+        payload = {
+            'department_id': self.department.pk, 'section_id': self.section.pk,
+            'staff_position_id': self.fitter.pk, 'position_suffix': '  шогирди ', **data,
+        }
+        return self.patch(employee or self.apprentice, **payload)
+
+    def test_an_apprentice_joins_a_full_position_and_takes_no_place(self):
+        before = collect_staff_stats()
+        response = self.move()
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['position'], 'Слесарь шогирди')
+        self.apprentice.refresh_from_db()
+        self.assertEqual(
+            (self.apprentice.position, self.apprentice.section_id, self.apprentice.staff_position_id),
+            ('Слесарь шогирди', self.section.pk, None),
+        )
+        after = collect_staff_stats()
+        self.assertEqual((after.own, after.by_position), (before.own, before.by_position))
+        self.assertEqual([item.pk for item in employees_of_position(self.fitter)], [self.holder.pk])
+        # Рўйхатда — ўз бўлимида, штатдаги ходимлардан кейин.
+        order = StaffTreeOrder().sorted_ids(Employee.objects.filter(section=self.section))
+        self.assertEqual(order, [self.employee.pk, self.holder.pk, self.apprentice.pk])
+
+    def test_without_the_text_the_vacancy_rule_stays(self):
+        for suffix in ('', '   '):
+            self.assertRefused(self.move(position_suffix=suffix), 'Олдин штат очинг')
+        self.move()
+        self.assertRefused(self.patch(self.apprentice, staff_position_id=self.fitter.pk), 'Олдин штат очинг')   # шогирд ходим бўлиши учун ўрин керак
+
+        self.fitter.staff_count = 2
+        self.fitter.save()
+        self.assertEqual(self.patch(self.apprentice, staff_position_id=self.fitter.pk).json()['position'], 'Слесарь')
+        self.assertEqual(collect_staff_stats().occupied_for(self.fitter), 2)
+
+    def test_an_employee_who_becomes_an_apprentice_frees_the_place(self):
+        self.employee.staff_position = self.turner
+        self.employee.save()
+
+        self.assertEqual(self.patch(staff_position_id=self.turner.pk, position_suffix='шогирти').json()['position'], 'Токарь шогирти')
+        self.employee.refresh_from_db()
+        self.assertIsNone(self.employee.staff_position_id)
+        self.assertEqual(collect_staff_stats().occupied_for(self.turner), 0)
+
+    def test_wrong_texts_are_refused(self):
+        self.make_position('Слесарь шогирди', 1, section=self.section)
+        for data, text in (
+            ({'position_suffix': 'катта'}, 'фақат шогирдлар учун'),                    # оддий ходим штатдан ташқарида қолмасин
+            ({'position_suffix': 'Шогирди'}, 'алоҳида лавозим'),
+            ({'position_suffix': 'шогирди', 'staff_position_id': ''}, 'Аввал штатдаги лавозимни танланг'),
+        ):
+            response = self.move(**data)
+            self.assertEqual(response.status_code, 400, response.content)
+            self.assertIn(text, str(response.json()['position_suffix']))
+        self.assertRefused(self.move(section_id=''), 'штатига тегишли эмас')
+        self.apprentice.refresh_from_db()
+        self.assertEqual(self.apprentice.position, 'Услубчи шогирд')
+
+    def test_latin_name(self):
+        latin = lambda: Employee.objects.get(pk=self.apprentice.pk).position_latin
+        self.move(position_suffix_latin='şogirdi')
+        self.assertEqual(latin(), '')   # лавозимнинг лотинчаси йўқ: ярим лотинча ном ёзилмайди
+
+        self.fitter.name_latin = 'Slesar'
+        self.fitter.save()
+        self.move(position_suffix_latin=' şogirdi ')
+        self.assertEqual(latin(), 'Slesar şogirdi')
+        self.move()   # кирилл тилидаги саҳифа лотинчасини юбормайди: ўша ном — лотинчаси қолади
+        self.assertEqual(latin(), 'Slesar şogirdi')
+        other = self.make_employee('', self.department, self.section)
+        self.assertEqual(self.move(other).json()['position_latin'], 'Slesar şogirdi')   # шу номли ходимдагиси
+        self.move(position_suffix='шогирти')
+        self.assertEqual(latin(), '')   # эскисининг лотинчаси янгисига ёпишмайди
+
+
 class EditPageTests(StaffPositionChoiceTestCase):
     def page(self, path, lang='cyrl'):
         web = Client(HTTP_HOST='192.168.101.6')
@@ -161,10 +246,12 @@ class EditPageTests(StaffPositionChoiceTestCase):
         for lang in ('cyrl', 'latn'):
             html = self.page(f'/employees/{self.employee.slug}/edit/', lang)
             self.assertIn('<select id="staff_position_id"', html)
+            self.assertIn('id="position_suffix"', html)   # шогирд учун: лавозимдан кейинги матн
+            self.assertEqual('id="position_suffix_latin"' in html, lang == 'latn')
             self.assertRegex(html, r'<a id="openStaffPageButton" href="/staff/" target="_blank"')   # «+»: штат жадвали янги ойнада
             payload = json.loads(re.search(r'<script id="employeePosition" type="application/json">(.*?)</script>', html, re.S).group(1))
             self.assertEqual(payload, {
-                'staff_position_id': self.turner.pk, 'position': 'Токарь', 'department_id': self.department.pk,
+                'staff_position_id': self.turner.pk, 'position': 'Токарь', 'position_latin': '', 'department_id': self.department.pk,
                 'section_id': self.section.pk, 'staff_rate': 1, 'no_staff_section_ids': [apprentices.pk],
             })
 
@@ -173,5 +260,6 @@ class EditPageTests(StaffPositionChoiceTestCase):
 
         self.assertNotIn('<select id="staff_position_id"', html)
         self.assertNotIn('<a id="openStaffPageButton"', html)
+        self.assertNotIn('id="position_suffix"', html)
         self.assertNotIn('id="employeePosition"', html)
         self.assertRegex(html, r'id="position" value="Токарь"[^>]*disabled')
